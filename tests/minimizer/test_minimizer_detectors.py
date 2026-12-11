@@ -189,6 +189,19 @@ def test_many_detections_are_fast() -> None:
     assert len(found) == 3000
 
 
-def test_uuid_tail_is_not_a_phone() -> None:
-    assert detect("id 123e4567-e89b-12d3-a456-426614174000") == []
-    assert _types("tel: 415-555-0134") == ["phone"]
+@pytest.mark.parametrize(
+    "text",
+    [
+        "id 123e4567-e89b-12d3-a456-426614174000",
+        "12345678-1234-4123-8123-123456789012",
+        "2024-01-15T10:30:00.123456+00:00",
+        "2024-01-15T10:30Z",
+    ],
+)
+def test_uuids_and_datetimes_are_not_detected(text: str) -> None:
+    assert detect(text) == []
+
+
+@pytest.mark.parametrize("text", ["Phone-415-555-0134", "Mobile-4155550134"])
+def test_phone_after_a_hex_ending_word_is_found(text: str) -> None:
+    assert _types(text) == ["phone"]

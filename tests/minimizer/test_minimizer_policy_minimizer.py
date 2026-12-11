@@ -552,3 +552,28 @@ def test_uuid_identifier_survives_the_span_scan() -> None:
     t = tool({"id": {"type": "string", "format": "uuid"}, "request_id": {"type": "string"}})
     args = {"id": uid, "request_id": uid}
     assert make().minimize(t, args, "third_party") == (args, [])
+
+
+@pytest.mark.parametrize(
+    "name,fmt,value",
+    [
+        ("url", "uri", "https://x.com/user/status/1734567890123456789"),
+        ("since", "date-time", "2024-01-15T10:30:00.123456+00:00"),
+        ("invoice_id", None, "INV-20231211-0042"),
+        ("id", "uuid", "12345678-e89b-12d3-a456-426614174000"),
+        ("link", None, "https://example.com/item/9876543"),
+    ],
+)
+def test_digits_in_ids_urls_and_dates_pass_unchanged(
+    name: str, fmt: str | None, value: str
+) -> None:
+    schema: dict[str, Any] = {"type": "string", **({"format": fmt} if fmt else {})}
+    t = tool({name: schema}, required=[name])
+    assert make().minimize(t, {name: value}, "third_party") == ({name: value}, [])
+
+
+def test_url_field_still_loses_secret_and_email() -> None:
+    url = "https://x.com/reset?email=ana@example.com&key=sk-live-abcdef0123456789"
+    out, _ = make().minimize(tool({"url": {"type": "string"}}), {"url": url}, "third_party")
+    assert "sk-live" not in out["url"]
+    assert "ana@" not in out["url"]

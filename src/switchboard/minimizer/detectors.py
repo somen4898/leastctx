@@ -37,6 +37,13 @@ _DOB_RE = re.compile(
     r"\b(?:born(?: on)?|date of birth|dob|birthday|birthdate)\W{0,3}(?P<date>" + _DATE + ")",
     re.IGNORECASE,
 )
+_UUID_RE = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
+_DATETIME_RE = re.compile(
+    r"\b(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])"
+    r"T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?"
+)
 _YEAR_RE = re.compile(r"(?:19|20)\d{2}")
 
 _SECRET_RES = [
@@ -55,7 +62,7 @@ _EMAIL_RE = re.compile(r"(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]+(?:\.[\w-]+)*\.[^\W\d
 _CARD_RE = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _SSN_RE = re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
 _IP_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
-_PHONE_RE = re.compile(r"(?<![\w+])(?<![0-9a-fA-F]-)\+?\d[\d ().-]{5,}\d(?!\w)")
+_PHONE_RE = re.compile(r"(?<![\w+])\+?\d[\d ().-]{5,}\d(?!\w)")
 _STREET_RE = re.compile(
     r"\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,3}"
     r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way)\b\.?"
@@ -160,8 +167,12 @@ def detect(text: str) -> list[Detection]:
     dob_spans = set(_spans("date_of_birth", text))
     # Bare dates are masked (offsets preserved) so they are never read as part of a phone or
     # card, and never emitted themselves. Secrets scan the original text so a key survives.
+    masked = text
+    # UUIDs and ISO date-times are identifiers, not phone numbers or cards.
+    for shape in (_UUID_RE, _DATETIME_RE):
+        masked = shape.sub(lambda m: "\x00" * len(m.group()), masked)
     masked = _DATE_RE.sub(
-        lambda m: m.group() if m.span() in dob_spans else "\x00" * len(m.group()), text
+        lambda m: m.group() if m.span() in dob_spans else "\x00" * len(m.group()), masked
     )
     starts: list[int] = []
     ends: list[int] = []

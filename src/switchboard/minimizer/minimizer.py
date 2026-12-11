@@ -29,6 +29,8 @@ _REMOVED: Final = object()
 _MAX_FREE_TEXT_PASSES = 4
 _FIXED_VALUE_KEYWORDS = ("format", "pattern", "enum", "const")
 _CONSTANT_KEYWORDS = ("enum", "const")
+_PRECISE_TYPES = frozenset({"secret", "email", "credit_card", "us_ssn"})
+_PRECISE_PURPOSES = frozenset({"url", "identifier", "date"})
 _REMOVE_REASON = "required field would be removed"
 
 
@@ -224,6 +226,8 @@ class PolicyMinimizer:
         whole = (len(text) - len(text.lstrip()), len(text.rstrip()))
         decisions: dict[str, Decision] = {}
         for d in detect(text):
+            if purpose in _PRECISE_PURPOSES and d.data_type not in _PRECISE_TYPES:
+                continue  # digits in ids, urls and timestamps look like phones and addresses
             span = text[d.start : d.end]
             decision = decisions.get(d.data_type)
             if decision is None:
