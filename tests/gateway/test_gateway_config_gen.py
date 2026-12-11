@@ -35,8 +35,14 @@ def _cfg(tiers: dict[str, str] | None = None) -> SwitchboardConfig:
     ("model", "family"),
     [
         ("anthropic/claude-haiku-4-5", "anthropic"),
-        ("anthropic/claude-opus-4-1", "anthropic"),
+        ("anthropic/claude-opus-4-1", "other"),
+        ("anthropic/claude-opus-4-5", "anthropic"),
         ("anthropic/claude-sonnet-4-5", "anthropic"),
+        ("anthropic/claude-sonnet-4-5-20250929", "anthropic"),
+        ("anthropic/claude-sonnet-4-20250514", "other"),
+        ("anthropic/claude-opus-4", "other"),
+        ("anthropic/claude-opus-5", "anthropic"),
+        ("anthropic/claude-sonnet-5-1", "anthropic"),
         ("anthropic/claude-3-5-sonnet-20241022", "other"),
         ("anthropic/claude-3-haiku", "other"),
         ("anthropic/claude-3-7-sonnet-latest", "other"),
@@ -89,9 +95,7 @@ def test_litellm_params() -> None:
 
 
 def test_responses_prefix_not_doubled_and_other_providers_untouched() -> None:
-    cfg = _cfg(
-        {"simple": "openai/responses/gpt-5.4", "medium": "gemini/gemini-3", "complex": "bare"}
-    )
+    cfg = _cfg({"simple": "openai/responses/gpt-5.4", "medium": "gemini/gemini-3"})
     by_name = {
         e["model_name"]: e["litellm_params"] for e in build_litellm_config(cfg)["model_list"]
     }
@@ -100,7 +104,27 @@ def test_responses_prefix_not_doubled_and_other_providers_untouched() -> None:
         "model": "gemini/gemini-3",
         "api_key": "os.environ/GEMINI_API_KEY",
     }
-    assert by_name["bare"] == {"model": "bare"}
+
+
+@pytest.mark.parametrize(
+    ("model", "api_key"),
+    [
+        ("vertex_ai/gemini-2.5-pro", None),
+        ("ollama/llama3", None),
+        ("bedrock/anthropic.claude-3-haiku", None),
+        ("anthropic/claude-sonnet-4-5", "os.environ/ANTHROPIC_API_KEY"),
+        ("azure/gpt-5.4", "os.environ/AZURE_API_KEY"),
+    ],
+)
+def test_api_key_only_for_known_providers(model: str, api_key: str | None) -> None:
+    params = build_litellm_config(_cfg({"simple": model}))["model_list"][0]["litellm_params"]
+    assert params.get("api_key") == api_key
+    assert ("api_key" in params) == (api_key is not None)
+
+
+def test_model_without_provider_prefix_raises() -> None:
+    with pytest.raises(ValueError, match=r"router\.tiers: model 'gpt-5.4' needs a provider prefix"):
+        build_litellm_config(_cfg({"simple": "gpt-5.4"}))
 
 
 def test_distinct_models_in_tier_order() -> None:

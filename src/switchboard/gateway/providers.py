@@ -5,17 +5,34 @@ from __future__ import annotations
 import re
 
 _OPENAI_GPT = re.compile(r"gpt-(\d+)(?:\.(\d+))?")
-_CLAUDE = re.compile(r"claude-(?:(?:opus|sonnet|haiku)-(\d+)|(\d+))")
+_CLAUDE = re.compile(r"claude-(?:opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?!\d)")
+
+API_KEY_ENV = {
+    prefix: f"{prefix.upper()}_API_KEY"
+    for prefix in (
+        "anthropic",
+        "openai",
+        "azure",
+        "gemini",
+        "mistral",
+        "groq",
+        "deepseek",
+        "xai",
+        "openrouter",
+        "cohere",
+    )
+}
 
 
 def search_family(litellm_model: str) -> str:
-    """``anthropic``, ``openai`` (gpt-5.4 and newer, hosted tool search) or ``other``."""
+    """``anthropic`` (Claude 4.5+), ``openai`` (gpt-5.4+, hosted tool search) or ``other``."""
     model = litellm_model.removeprefix("openai/responses/")
     if model != litellm_model:
         model = "openai/" + model
     if model.startswith("anthropic/"):
         match = _CLAUDE.match(model.removeprefix("anthropic/"))
-        return "anthropic" if match and int(match[1] or match[2]) >= 4 else "other"
+        if match and (int(match[1]), int(match[2] or 0)) >= (4, 5):
+            return "anthropic"
     if model.startswith("openai/"):
         match = _OPENAI_GPT.match(model.removeprefix("openai/"))
         if match and (int(match[1]), int(match[2] or 0)) >= (5, 4):

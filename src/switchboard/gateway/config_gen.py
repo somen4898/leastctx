@@ -8,7 +8,7 @@ from typing import Any
 import yaml
 
 from switchboard.config.schema import SwitchboardConfig
-from switchboard.gateway.providers import deferred_tools_mode, search_family
+from switchboard.gateway.providers import API_KEY_ENV, deferred_tools_mode, search_family
 from switchboard.router.tiered import TIER_ORDER
 
 HOOK_PATH = "switchboard.gateway.entry.hook"
@@ -18,13 +18,18 @@ _RESPONSES = "openai/responses/"
 
 
 def _deployment(model: str) -> dict[str, Any]:
+    if "/" not in model:
+        raise ValueError(
+            f"router.tiers: model '{model}' needs a provider prefix, e.g. anthropic/claude-sonnet-4-5"
+        )
     family = search_family(model)
     litellm_model = model
     if family == "openai" and not model.startswith(_RESPONSES):
         litellm_model = _RESPONSES + model.removeprefix("openai/")
     params: dict[str, Any] = {"model": litellm_model}
-    if "/" in model:
-        params["api_key"] = f"os.environ/{model.split('/', 1)[0].upper()}_API_KEY"
+    key_env = API_KEY_ENV.get(model.split("/", 1)[0])
+    if key_env:
+        params["api_key"] = f"os.environ/{key_env}"
     return {
         "model_name": model,
         "litellm_params": params,

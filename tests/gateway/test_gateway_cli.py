@@ -87,6 +87,18 @@ def test_empty_tiers_exit_2(
     assert len(err.splitlines()) == 1
 
 
+def test_bare_tier_model_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
+    cfg = _write(tmp_path, "router:\n  tiers:\n    simple: gpt-5.4\n")
+    assert main(["gateway", "--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("switchboard gateway: ")
+    assert "needs a provider prefix" in err
+    assert len(err.splitlines()) == 1
+
+
 def test_run_execs_litellm_with_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from switchboard.cli import gateway_cmd
 
