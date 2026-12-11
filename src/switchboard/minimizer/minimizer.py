@@ -31,6 +31,7 @@ _FIXED_VALUE_KEYWORDS = ("format", "pattern", "enum", "const")
 _CONSTANT_KEYWORDS = ("enum", "const")
 _PRECISE_TYPES = frozenset({"secret", "email", "credit_card", "us_ssn"})
 _PRECISE_PURPOSES = frozenset({"url", "identifier", "date"})
+_MAX_INT_BITS = 84  # about 25 digits: nothing sensitive is longer, and str() of huge ints raises
 _REMOVE_REASON = "required field would be removed"
 
 
@@ -87,7 +88,7 @@ class PolicyMinimizer:
                 if found:
                     # A key that is itself sensitive never reaches a path or message.
                     child = path
-                    if declared and self._key_dropped(found[0], str(key), path, run):
+                    if declared and self._key_dropped(found, str(key), path, run):
                         if key in required:
                             raise MinimizerBlocked(path, _REMOVE_REASON)
                         continue
@@ -103,30 +104,37 @@ class PolicyMinimizer:
             out[key] = result
         return out
 
-    def _key_dropped(self, d: Detection, key: str, path: str, run: _Run) -> bool:
-        decision = self._policy.decide(run.trust, d.data_type, "other")
-        if decision.action != "keep":
-            self._record(run, path, d.data_type, "remove", d.detector, key)
-            return True
-        if decision.unsure:
-            self._record(run, path, d.data_type, "keep", d.detector, key)
-        return False
+    def _key_dropped(self, found: list[Detection], key: str, path: str, run: _Run) -> bool:
+        decisions = [(d, self._policy.decide(run.trust, d.data_type, "other")) for d in found]
+        dropped = any(dec.action != "keep" for _, dec in decisions)
+        for d, dec in decisions:
+            if dropped and dec.action != "keep":
+                self._record(run, path, d.data_type, "remove", d.detector, key)
+            elif not dropped and dec.unsure:
+                self._record(run, path, d.data_type, "keep", d.detector, key)
+        return dropped
 
     def _array(
         self, name: str, items: list[Any], resolved: Mapping[str, Any], path: str, run: _Run
     ) -> list[Any]:
         out: list[Any] = []
-        seen: set[str] = set()
+        seen: dict[str, str] = {}
         unique = resolved.get("uniqueItems") is True
         first_removed: str | None = None
         for i, item in enumerate(items):
             child = f"{path}/{i}"
+            mark = len(run.changes)
             result = self._value(name, item, item_schema(resolved, i), child, run)
             if result is not _REMOVED and unique:
                 canonical = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
+                own = run.changes[mark:][-1].data_type if len(run.changes) > mark else None
                 if canonical in seen:
+                    raw = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+                    kind = seen[canonical] or own or "undeclared"
+                    self._record(run, child, kind, "remove", "schema:uniqueItems", raw)
                     result = _REMOVED
-                seen.add(canonical)
+                else:
+                    seen[canonical] = own or ""
             if result is _REMOVED:
                 first_removed = first_removed or child
             else:
@@ -146,6 +154,8 @@ class PolicyMinimizer:
         if isinstance(val, str):
             return self._string(val, info, resolved, path, run)
         if val is None or isinstance(val, bool):
+            return val
+        if isinstance(val, int) and val.bit_length() > _MAX_INT_BITS:
             return val
         data_type = number_hint(info.data_type, val)
         detector = f"field:{info.source}"

@@ -577,3 +577,30 @@ def test_url_field_still_loses_secret_and_email() -> None:
     out, _ = make().minimize(tool({"url": {"type": "string"}}), {"url": url}, "third_party")
     assert "sk-live" not in out["url"]
     assert "ana@" not in out["url"]
+
+
+def test_every_detection_in_a_sensitive_key_is_decided() -> None:
+    t = tool({"m": {"type": "object", "additionalProperties": {"type": "string"}}})
+    key = "10.0.0.1 sk-live-abcdef0123456789"
+    out, ch = make().minimize(t, {"m": {key: "v"}}, "internal")
+    assert out == {"m": {}}
+    assert [(c.field_path, c.data_type, c.action) for c in ch] == [("/m", "secret", "remove")]
+    assert "sk-live" not in str(ch)
+
+
+def test_unique_items_drop_is_audited_at_its_own_index() -> None:
+    t = tool({"tags": {"type": "array", "uniqueItems": True, "items": {"type": "string"}}})
+    out, ch = make().minimize(t, {"tags": ["ana@example.com", "example.com"]}, "partner")
+    assert out == {"tags": ["example.com"]}
+    assert [(c.field_path, c.data_type, c.action) for c in ch] == [
+        ("/tags/0", "email", "generalize"),
+        ("/tags/1", "email", "remove"),
+    ]
+    assert ch[1].detector == "schema:uniqueItems"
+    assert ch[1].value_hash == value_hash('"example.com"', SALT)
+
+
+def test_huge_integer_passes_through() -> None:
+    t = tool({"value": {"type": "integer"}, "phone": {"type": "integer"}})
+    args = {"value": 10**5000, "phone": 10**30}
+    assert make().minimize(t, args, "third_party") == (args, [])
