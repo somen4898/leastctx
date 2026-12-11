@@ -149,5 +149,9 @@ def test_contract_catches_violation(pytester: pytest.Pytester, name: str) -> Non
     source, expected_failure = CASES[name]
     pytester.makepyfile(HEADER + source)
     result = pytester.runpytest_subprocess("-q", "-p", "no:cacheprovider")
-    failed = {r.split("::")[2].split("[")[0] for r in result.outlines if r.startswith("FAILED")}
+    failed = {
+        r.split("::")[2].split(" ")[0].split("[")[0]
+        for r in result.outlines
+        if r.startswith("FAILED")
+    }
     assert expected_failure in failed, result.stdout.str()
