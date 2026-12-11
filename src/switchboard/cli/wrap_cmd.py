@@ -44,7 +44,7 @@ def run_wrap(args: argparse.Namespace) -> int:
         return 2
     if args.config is None:
         print(
-            "warning: no --config; the default minimizer passes arguments through unchanged",
+            "warning: no --config; the default minimizer policy treats every tool as third_party",
             file=sys.stderr,
         )
     elif not args.config.is_file():

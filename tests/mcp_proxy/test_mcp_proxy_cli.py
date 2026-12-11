@@ -126,7 +126,7 @@ def test_cli_wrap_warns_without_config(tmp_path: Path, capsys: pytest.CaptureFix
     p.write_text(ORIGINAL)
     assert main(["wrap", str(p), "--command", "/bin/sb"]) == 0
     assert (
-        "warning: no --config; the default minimizer passes arguments through unchanged"
+        "warning: no --config; the default minimizer policy treats every tool as third_party"
         in capsys.readouterr().err
     )
 
