@@ -7,11 +7,9 @@ from pathlib import Path
 
 from switchboard.config import load_config, load_router, load_tool_selector
 from switchboard.core import InMemorySessionStore, JsonlTraceSink
+from switchboard.gateway.env import CONFIG_ENV, TRACE_ENV
 from switchboard.gateway.hook import SwitchboardHook
 from switchboard.gateway.providers import search_family
-
-CONFIG_ENV = "SWITCHBOARD_CONFIG"
-TRACE_ENV = "SWITCHBOARD_TRACE"
 
 
 def build_hook(config_path: Path, trace_path: Path) -> SwitchboardHook:
