@@ -6,12 +6,15 @@ from switchboard.core.interfaces import Minimizer, Router, ToolSelector
 from switchboard.core.sessions import InMemorySessionStore
 from switchboard.core.trace import JsonlTraceSink, TraceSink
 from switchboard.core.types import (
+    SENSITIVE_DATA_TYPES,
     Action,
     Change,
     ChatRequest,
+    MinimizerBlocked,
     ModelChoice,
     PlanMode,
     Provider,
+    SensitiveDataType,
     Session,
     Tier,
     ToolDef,
@@ -21,6 +24,7 @@ from switchboard.core.types import (
 )
 
 __all__ = [
+    "SENSITIVE_DATA_TYPES",
     "Action",
     "Change",
     "ChatRequest",
@@ -28,12 +32,14 @@ __all__ = [
     "InMemorySessionStore",
     "JsonlTraceSink",
     "Minimizer",
+    "MinimizerBlocked",
     "ModelChoice",
     "PassthroughRouter",
     "PassthroughToolSelector",
     "PlanMode",
     "Provider",
     "Router",
+    "SensitiveDataType",
     "Session",
     "Tier",
     "ToolDef",

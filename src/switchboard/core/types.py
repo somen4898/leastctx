@@ -5,12 +5,28 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, TypeAlias, get_args
 
 Tier: TypeAlias = Literal["simple", "medium", "complex", "reasoning"]
 Trust: TypeAlias = Literal["internal", "partner", "third_party"]
 PlanMode: TypeAlias = Literal["native", "fallback", "passthrough"]
 Action: TypeAlias = Literal["keep", "generalize", "truncate", "remove"]
+
+SensitiveDataType: TypeAlias = Literal[
+    "email",
+    "phone",
+    "credit_card",
+    "us_ssn",
+    "secret",
+    "street_address",
+    "date_of_birth",
+    "ip_address",
+    "url",
+    "person_name",
+    "undeclared",
+]
+SENSITIVE_DATA_TYPES: tuple[SensitiveDataType, ...] = get_args(SensitiveDataType)
+"""Shared vocabulary for ``Change.data_type`` and policy rows."""
 
 ToolDef: TypeAlias = Mapping[str, Any]
 """A tool definition: ``name``, ``description`` and ``inputSchema`` (JSON Schema), as in MCP."""
@@ -32,9 +48,20 @@ class ChatRequest:
 
     @property
     def is_new_user_turn(self) -> bool:
-        """True when the last message is from the user (the only point a model may change)."""
+        """True when the last message is new user input (the only point a model may change).
+
+        A user-role message made only of ``tool_result`` blocks (Anthropic shape) or a
+        tool-role message is a tool-chain step, not a new user turn.
+        """
         msgs = self.messages
-        return bool(msgs) and msgs[-1].get("role") == "user"
+        if not msgs or msgs[-1].get("role") != "user":
+            return False
+        content = msgs[-1].get("content")
+        if isinstance(content, list):
+            return not all(
+                isinstance(b, Mapping) and b.get("type") == "tool_result" for b in content
+            )
+        return True
 
 
 @dataclass(frozen=True)
@@ -56,6 +83,19 @@ class ToolPlan:
     mode: PlanMode
     always_loaded: tuple[str, ...]
     deferred: tuple[str, ...]
+
+
+class MinimizerBlocked(Exception):
+    """Raised by a minimizer to refuse a call outright.
+
+    The message is built from ``field_path`` and ``reason`` only; ``reason`` must never
+    contain the raw argument value.
+    """
+
+    def __init__(self, field_path: str, reason: str) -> None:
+        self.field_path = field_path
+        self.reason = reason
+        super().__init__(f"tool call blocked at {field_path}: {reason}")
 
 
 @dataclass(frozen=True)

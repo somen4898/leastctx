@@ -11,8 +11,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gateway = ["litellm>=1.113"]
-mcp = ["fastmcp>=4"]
+gateway = ["litellm[proxy]==1.113.2"]
+mcp = ["fastmcp>=4.2,<5"]
+evals = ["jsonschema>=4.20"]
 presidio = ["presidio-analyzer", "presidio-anonymizer"]
 testing = ["pytest>=8", "jsonschema>=4.20"]
 
@@ -21,15 +22,19 @@ switchboard = "switchboard.cli:main"
 
 [project.entry-points."switchboard.routers"]
 passthrough = "switchboard.core.defaults:PassthroughRouter"
+tiered = "switchboard.router.tiered:TieredRouter"
 
 [project.entry-points."switchboard.tool_selectors"]
 passthrough = "switchboard.core.defaults:PassthroughToolSelector"
+provider = "switchboard.tools.selector:ProviderToolSelector"
 
 [project.entry-points."switchboard.minimizers"]
 identity = "switchboard.core.defaults:IdentityMinimizer"
+policy = "switchboard.minimizer:PolicyMinimizer"
 
 [dependency-groups]
 dev = [
+    "switchboard[gateway,mcp,evals]",
     "pytest>=8",
     "jsonschema>=4.20",
     "ruff>=0.8",

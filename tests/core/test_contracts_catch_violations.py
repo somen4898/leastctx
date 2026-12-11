@@ -11,7 +11,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 import socket
 import pytest
-from switchboard.core import Change, ChatRequest, ModelChoice, Session, ToolPlan, value_hash
+from switchboard.core import (
+    Change, ChatRequest, MinimizerBlocked, ModelChoice, Session, ToolPlan, value_hash,
+)
 from switchboard.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
 """
 
@@ -124,6 +126,20 @@ class TestImpl(MinimizerContract):
         return Impl()
 """,
         "test_never_adds_data",
+    ),
+    "minimizer_blocked_leaks_value": (
+        """
+class Impl:
+    def minimize(self, tool_def, args, trust):
+        k = next(iter(args))
+        raise MinimizerBlocked("/" + k, "found " + str(args[k]))
+
+class TestImpl(MinimizerContract):
+    @pytest.fixture
+    def minimizer(self):
+        return Impl()
+""",
+        "test_blocked_message_has_no_raw_value",
     ),
 }
 

@@ -8,9 +8,16 @@ from switchboard.config.registry import (
     load_tool_selector,
     resolve,
 )
-from switchboard.config.schema import PluginsConfig, RouterConfig, SwitchboardConfig, ToolConfig
+from switchboard.config.schema import (
+    MinimizerConfig,
+    PluginsConfig,
+    RouterConfig,
+    SwitchboardConfig,
+    ToolConfig,
+)
 
 __all__ = [
+    "MinimizerConfig",
     "PluginError",
     "PluginsConfig",
     "RouterConfig",

@@ -2,7 +2,16 @@ import json
 import stat
 from pathlib import Path
 
-from switchboard.core import InMemorySessionStore, JsonlTraceSink, TraceEvent, load_salt, value_hash
+from switchboard.core import (
+    SENSITIVE_DATA_TYPES,
+    ChatRequest,
+    InMemorySessionStore,
+    JsonlTraceSink,
+    MinimizerBlocked,
+    TraceEvent,
+    load_salt,
+    value_hash,
+)
 
 
 class FakeClock:
@@ -66,3 +75,50 @@ def test_jsonl_trace_sink_appends_events(tmp_path: Path) -> None:
         "payload": {"changes": 0},
     }
     assert lines[0]["timestamp"] > 10**18
+
+
+def _req(*messages: dict[str, object]) -> ChatRequest:
+    return ChatRequest("s", {"model": "m", "messages": list(messages)})
+
+
+def test_plain_user_message_is_new_turn() -> None:
+    assert _req({"role": "user", "content": "hi"}).is_new_user_turn
+    assert _req({"role": "user", "content": [{"type": "text", "text": "hi"}]}).is_new_user_turn
+
+
+def test_tool_results_are_not_new_turn() -> None:
+    anthropic_result = {"type": "tool_result", "tool_use_id": "t1", "content": "18C"}
+    assert not _req({"role": "user", "content": [anthropic_result]}).is_new_user_turn
+    assert not _req({"role": "tool", "tool_call_id": "c1", "content": "18C"}).is_new_user_turn
+    assert not _req().is_new_user_turn
+
+
+def test_user_text_alongside_tool_result_is_new_turn() -> None:
+    blocks = [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "18C"},
+        {"type": "text", "text": "now book it"},
+    ]
+    assert _req({"role": "user", "content": blocks}).is_new_user_turn
+
+
+def test_minimizer_blocked_message() -> None:
+    err = MinimizerBlocked("/query", "contains an email for a third-party tool")
+    assert err.field_path == "/query"
+    assert "/query" in str(err)
+    assert "third-party" in str(err)
+
+
+def test_sensitive_data_type_vocabulary() -> None:
+    assert set(SENSITIVE_DATA_TYPES) == {
+        "email",
+        "phone",
+        "credit_card",
+        "us_ssn",
+        "secret",
+        "street_address",
+        "date_of_birth",
+        "ip_address",
+        "url",
+        "person_name",
+        "undeclared",
+    }

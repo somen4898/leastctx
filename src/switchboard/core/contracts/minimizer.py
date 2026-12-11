@@ -1,5 +1,6 @@
 """Minimizer contract: output valid against schema; idempotent; never adds data;
-every change audited; raw values never in the audit."""
+every change audited; raw values never in the audit. A minimizer may refuse a call by
+raising ``MinimizerBlocked``, whose message must not contain any raw argument value."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import jsonschema
 import pytest
 
 from switchboard.core.interfaces import Minimizer
-from switchboard.core.types import Change, ToolDef, Trust
+from switchboard.core.types import Change, MinimizerBlocked, ToolDef, Trust
 
 TRUST_LEVELS: tuple[Trust, ...] = ("internal", "partner", "third_party")
 
@@ -79,8 +80,22 @@ def leaves(obj: Any, path: str = "") -> Iterator[tuple[str, Any]]:
         yield path, obj
 
 
+def _raw_values(args: Mapping[str, Any]) -> list[str]:
+    return [v for _, v in leaves(args) if isinstance(v, str) and len(v) >= 4]
+
+
 def _covered(path: str, changes: list[Change]) -> bool:
     return any(path == c.field_path or path.startswith(c.field_path + "/") for c in changes)
+
+
+def _minimize(
+    minimizer: Minimizer, tool: ToolDef, args: Mapping[str, Any], trust: Trust
+) -> tuple[dict[str, Any], list[Change]] | None:
+    """Run the minimizer; ``None`` if it blocked the call (checked separately)."""
+    try:
+        return minimizer.minimize(tool, args, trust)
+    except MinimizerBlocked:
+        return None
 
 
 class MinimizerContract:
@@ -101,7 +116,10 @@ class MinimizerContract:
         self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
     ) -> None:
         tool, args = case
-        out, _ = minimizer.minimize(tool, args, trust)
+        result = _minimize(minimizer, tool, args, trust)
+        if result is None:
+            return
+        out, _ = result
         jsonschema.validate(out, tool["inputSchema"])
 
     def test_does_not_mutate_input(
@@ -109,14 +127,17 @@ class MinimizerContract:
     ) -> None:
         tool, args = case
         before = list(leaves(args))
-        minimizer.minimize(tool, args, trust)
+        _minimize(minimizer, tool, args, trust)
         assert list(leaves(args)) == before
 
     def test_running_twice_changes_nothing_more(
         self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
     ) -> None:
         tool, args = case
-        once, _ = minimizer.minimize(tool, args, trust)
+        first = _minimize(minimizer, tool, args, trust)
+        if first is None:
+            return
+        once, _ = first
         twice, changes = minimizer.minimize(tool, once, trust)
         assert twice == once
         assert all(c.action == "keep" for c in changes)
@@ -125,7 +146,10 @@ class MinimizerContract:
         self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
     ) -> None:
         tool, args = case
-        out, _ = minimizer.minimize(tool, args, trust)
+        result = _minimize(minimizer, tool, args, trust)
+        if result is None:
+            return
+        out, _ = result
         in_leaves = dict(leaves(args))
         for path, value in leaves(out):
             assert path in in_leaves, f"new field {path}"
@@ -136,7 +160,10 @@ class MinimizerContract:
         self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
     ) -> None:
         tool, args = case
-        out, changes = minimizer.minimize(tool, args, trust)
+        result = _minimize(minimizer, tool, args, trust)
+        if result is None:
+            return
+        out, changes = result
         out_leaves = dict(leaves(out))
         for path, value in leaves(args):
             if out_leaves.get(path, object()) != value:
@@ -146,11 +173,25 @@ class MinimizerContract:
         self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
     ) -> None:
         tool, args = case
-        _, changes = minimizer.minimize(tool, args, trust)
-        secrets = [v for _, v in leaves(args) if isinstance(v, str) and len(v) >= 4]
+        result = _minimize(minimizer, tool, args, trust)
+        if result is None:
+            return
+        _, changes = result
+        secrets = _raw_values(args)
         for change in changes:
             assert len(change.value_hash) == 64
             int(change.value_hash, 16)
             audit = " ".join((change.data_type, change.action, change.detector, change.value_hash))
             for secret in secrets:
                 assert secret not in audit
+
+    def test_blocked_message_has_no_raw_value(
+        self, minimizer: Minimizer, case: tuple[ToolDef, dict[str, Any]], trust: Trust
+    ) -> None:
+        tool, args = case
+        try:
+            minimizer.minimize(tool, args, trust)
+        except MinimizerBlocked as e:
+            text = " ".join((str(e), e.field_path, e.reason, repr(e.args)))
+            for raw in _raw_values(args):
+                assert raw not in text, "MinimizerBlocked message contains a raw argument value"
