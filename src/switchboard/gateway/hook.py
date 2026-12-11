@@ -153,9 +153,13 @@ class SwitchboardHook(CustomLogger):
             return tools
         all_defs: dict[str, list[dict[str, Any]]] = session.extra.setdefault("tool_defs", {})
         plan = stored_plan(session, family)
+        if plan is not None and plan.mode == "passthrough":
+            return self._passthrough(session, tools, family)
         if plan is None or family not in all_defs:
-            all_defs[family] = copy.deepcopy(tools)
             plan = self.selector.plan([openai_to_tooldef(t) for t in tools], family, session)
+            if plan.mode == "passthrough":
+                return self._passthrough(session, tools, family)
+            all_defs[family] = copy.deepcopy(tools)
         else:
             self._handle_unplanned(session, tools, family, plan, all_defs[family])
 
@@ -172,6 +176,19 @@ class SwitchboardHook(CustomLogger):
             },
         )
         return rendered
+
+    def _passthrough(self, session: Session, tools: list[Any], family: str) -> list[Any]:
+        self._emit(
+            session.session_id,
+            "gateway.tools",
+            {
+                "family": family,
+                "mode": "passthrough",
+                "visible_count": len(tools),
+                "deferred_count": 0,
+            },
+        )
+        return tools
 
     def _handle_unplanned(
         self,

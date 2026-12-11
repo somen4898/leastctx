@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-import logging
 import warnings
 from typing import Any
 
@@ -156,21 +155,19 @@ def test_unplanned_tool_appended_in_native(simple_hook: tuple[SwitchboardHook, L
     ]
 
 
-def test_unplanned_tool_ignored_in_passthrough(
+def test_passthrough_forwards_clients_tool_list_each_turn(
     simple_hook: tuple[SwitchboardHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
     first = hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
-    second = hook.prepare(
-        _tool_result("hi", [*_tools(5), _tool("late_tool")]), HEADERS, "acompletion"
-    )
-    assert first["tools"] == second["tools"]
-    assert len(second["tools"]) == 5
-    assert sink.of("gateway.tools.unplanned")[0].payload == {
-        "family": "anthropic",
-        "names": ["late_tool"],
-        "appended": False,
-    }
+    assert first["tools"] == _tools(5)
+    turn2 = [*_tools(5)[1:], _tool("late_tool")]
+    second = hook.prepare(_tool_result("hi", copy.deepcopy(turn2)), HEADERS, "acompletion")
+    assert second["tools"] == turn2
+    assert sink.of("gateway.tools.unplanned") == []
+    third_tools = [*turn2, {"type": "custom", "name": "apply_patch"}]
+    third = hook.prepare(_tool_result("hi", copy.deepcopy(third_tools)), HEADERS, "acompletion")
+    assert third["tools"] == third_tools
 
 
 def test_mixed_providers_one_plan_per_family() -> None:
@@ -275,8 +272,8 @@ def test_unplanned_reported_once_across_turns(
     simple_hook: tuple[SwitchboardHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
-    hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
-    late = [*_tools(5), _tool("late_tool")]
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    late = [*_tools(25), _tool("late_tool")]
     for _ in range(3):
         hook.prepare(_tool_result("hi", copy.deepcopy(late)), HEADERS, "acompletion")
     assert len(sink.of("gateway.tools.unplanned")) == 1
@@ -285,21 +282,6 @@ def test_unplanned_reported_once_across_turns(
         ["late_tool"],
         ["later"],
     ]
-
-
-def test_hidden_tools_warning_logged_once(
-    simple_hook: tuple[SwitchboardHook, ListSink], caplog: pytest.LogCaptureFixture
-) -> None:
-    hook, _ = simple_hook
-    hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
-    with caplog.at_level(logging.WARNING, logger="switchboard.gateway"):
-        for extra in ("a", "b"):
-            late = [*_tools(5), _tool(f"late_{extra}")]
-            hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
-    records = [r for r in caplog.records if r.name == "switchboard.gateway"]
-    assert len(records) == 1
-    assert records[0].levelno == logging.WARNING
-    assert "new session" in records[0].getMessage()
 
 
 def test_non_function_tool_mid_session_keeps_stored_plan(
