@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from switchboard.core import SensitiveDataType
@@ -50,7 +51,7 @@ _SECRET_RES = [
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
     )
 ]
-_EMAIL_RE = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}")
+_EMAIL_RE = re.compile(r"(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}")
 _CARD_RE = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _SSN_RE = re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
 _IP_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
@@ -77,13 +78,64 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+_PHONE_DIGITS = (7, 15)
+_CARD_DIGITS = (13, 19)
+_FAILSAFE_DIGITS = 13
+
+
+def _rescan(
+    text: str, start: int, end: int, bounds: tuple[int, int], luhn: bool
+) -> list[tuple[int, int]]:
+    """Valid sub-windows of a failed candidate, starting at digit groups, longest first."""
+    lo, hi = bounds
+    groups = [m.span() for m in re.finditer(r"\d+", text[start:end])]
+    groups = [(start + a, start + b) for a, b in groups]
+    found: list[tuple[int, int]] = []
+    i = 0
+    while i < len(groups):
+        total = 0
+        reach: list[tuple[int, int]] = []  # (group index, digits) for windows within hi
+        for j in range(i, len(groups)):
+            total += groups[j][1] - groups[j][0]
+            if total > hi:
+                break
+            reach.append((j, total))
+        hit = None
+        for j, n in reversed(reach):
+            if n >= lo and (not luhn or _luhn(_digits(text[groups[i][0] : groups[j][1]]))):
+                hit = j
+                break
+        if hit is None:
+            i += 1
+        else:
+            found.append((groups[i][0], groups[hit][1]))
+            i = hit + 1
+    return found
+
+
+def _candidates(
+    regex: re.Pattern[str], text: str, bounds: tuple[int, int], luhn: bool
+) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for m in regex.finditer(text):
+        digits = _digits(m.group())
+        if bounds[0] <= len(digits) <= bounds[1] and (not luhn or _luhn(digits)):
+            spans.append(m.span())
+            continue
+        inner = _rescan(text, m.start(), m.end(), bounds, luhn)
+        if not inner and not luhn and len(digits) >= _FAILSAFE_DIGITS:
+            inner = [m.span()]
+        spans.extend(inner)
+    return spans
+
+
 def _spans(data_type: SensitiveDataType, text: str) -> list[tuple[int, int]]:
     if data_type == "secret":
         return [m.span() for r in _SECRET_RES for m in r.finditer(text)]
     if data_type == "email":
         return [m.span() for m in _EMAIL_RE.finditer(text)]
     if data_type == "credit_card":
-        return [m.span() for m in _CARD_RE.finditer(text) if _luhn(_digits(m.group()))]
+        return _candidates(_CARD_RE, text, _CARD_DIGITS, luhn=True)
     if data_type == "us_ssn":
         return [m.span() for m in _SSN_RE.finditer(text)]
     if data_type == "date_of_birth":
@@ -91,14 +143,16 @@ def _spans(data_type: SensitiveDataType, text: str) -> list[tuple[int, int]]:
     if data_type == "ip_address":
         return [m.span() for m in _IP_RE.finditer(text)]
     if data_type == "phone":
-        return [m.span() for m in _PHONE_RE.finditer(text) if 7 <= len(_digits(m.group())) <= 15]
+        return _candidates(_PHONE_RE, text, _PHONE_DIGITS, luhn=False)
     if data_type == "street_address":
         return [m.span() for m in _STREET_RE.finditer(text)]
     return []
 
 
-def _overlaps(span: tuple[int, int], taken: list[tuple[int, int]]) -> bool:
-    return any(span[0] < e and s < span[1] for s, e in taken)
+def _overlaps(span: tuple[int, int], starts: list[int], ends: list[int]) -> bool:
+    """``starts``/``ends`` hold the accepted (disjoint) spans in start order."""
+    i = bisect_right(starts, span[0])
+    return (i > 0 and ends[i - 1] > span[0]) or (i < len(starts) and starts[i] < span[1])
 
 
 def detect(text: str) -> list[Detection]:
@@ -109,15 +163,25 @@ def detect(text: str) -> list[Detection]:
     masked = _DATE_RE.sub(
         lambda m: m.group() if m.span() in dob_spans else "\x00" * len(m.group()), text
     )
-    taken: list[tuple[int, int]] = []
+    starts: list[int] = []
+    ends: list[int] = []
     found: list[Detection] = []
     for data_type in DETECTED_TYPES:
         source = text if data_type in ("secret", "date_of_birth") else masked
+        accepted: list[tuple[int, int]] = []
         for span in sorted(set(_spans(data_type, source))):
-            if _overlaps(span, taken):
+            if _overlaps(span, starts, ends):
                 continue
-            taken.append(span)
+            i = bisect_right(starts, span[0])
+            starts.insert(i, span[0])
+            ends.insert(i, span[1])
+            accepted.append(span)
             found.append(Detection(span[0], span[1], data_type, f"regex:{data_type}"))
+        if accepted:  # later types must not build candidates across what is already claimed
+            chars = list(masked)
+            for a, b in accepted:
+                chars[a:b] = "\x00" * (b - a)
+            masked = "".join(chars)
     return sorted(found, key=lambda d: d.start)
 
 

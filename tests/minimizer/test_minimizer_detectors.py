@@ -1,4 +1,5 @@
 import itertools
+import time
 
 import pytest
 
@@ -138,3 +139,51 @@ def test_phone_followed_by_date_is_still_detected() -> None:
 def test_card_followed_by_date_is_still_detected() -> None:
     ds = detect("card 4111 1111 1111 1111 2026-01-15")
     assert [d.data_type for d in ds] == ["credit_card"]
+
+
+def _types(text: str) -> list[str]:
+    return [d.data_type for d in detect(text)]
+
+
+def _left_over(text: str) -> str:
+    out = text
+    for d in sorted(detect(text), key=lambda d: -d.start):
+        out = out[: d.start] + out[d.end :]
+    return out
+
+
+@pytest.mark.parametrize(
+    "text", ["card 4111 1111 1111 1111 123 thanks", "card 4111111111111111 12/28"]
+)
+def test_card_followed_by_digits_is_found(text: str) -> None:
+    assert "credit_card" in _types(text)
+    assert "4111" not in _left_over(text)
+
+
+def test_two_phones_in_one_run_are_both_found() -> None:
+    text = "call 415 555 0134 415 555 0199"
+    assert _types(text) and set(_types(text)) == {"phone"}
+    assert not any(c.isdigit() for c in _left_over(text))
+
+
+def test_long_digit_run_failing_every_filter_is_phone() -> None:
+    text = "ref 12345678901234567890 end"
+    (d,) = detect(text)
+    assert d.data_type == "phone"
+    assert text[d.start : d.end] == "12345678901234567890"
+
+
+def test_email_scan_is_linear() -> None:
+    for blob in ("a1B2" * 12_500, "7" * 50_000, "a." * 25_000):
+        start = time.perf_counter()
+        detect(blob)
+        assert time.perf_counter() - start < 0.015
+
+
+def test_many_detections_are_fast() -> None:
+    text = " ".join(f"10.0.{i // 250}.{i % 250}" for i in range(3000))
+    detect(text)
+    start = time.perf_counter()
+    found = detect(text)
+    assert time.perf_counter() - start < 0.015
+    assert len(found) == 3000
