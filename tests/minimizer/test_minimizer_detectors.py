@@ -167,10 +167,10 @@ def test_two_phones_in_one_run_are_both_found() -> None:
 
 
 def test_long_digit_run_failing_every_filter_is_phone() -> None:
-    text = "ref 12345678901234567890 end"
+    text = "ref 1234 5678 9012 3456 7890 end"
     (d,) = detect(text)
     assert d.data_type == "phone"
-    assert text[d.start : d.end] == "12345678901234567890"
+    assert text[d.start : d.end] == "1234 5678 9012 3456 7890"
 
 
 def test_email_scan_is_linear() -> None:
@@ -205,3 +205,81 @@ def test_uuids_and_datetimes_are_not_detected(text: str) -> None:
 @pytest.mark.parametrize("text", ["Phone-415-555-0134", "Mobile-4155550134"])
 def test_phone_after_a_hex_ending_word_is_found(text: str) -> None:
     assert _types(text) == ["phone"]
+
+
+def test_private_key_scan_is_linear() -> None:
+    blob = "-----BEGIN PRIVATE KEY-----" * 20000
+    start = time.perf_counter()
+    detect(blob)
+    assert time.perf_counter() - start < 1.0
+
+
+def test_private_key_still_detected() -> None:
+    key = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow+/IBAAK==\nabc\n-----END RSA PRIVATE KEY-----"
+    assert full_match(key) == "secret"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["order 1234567", "prices 100 200 300 400", "INV-20231211-0042", "status/1734567890123456789"],
+)
+def test_bare_digit_runs_are_not_phones(text: str) -> None:
+    assert "phone" not in _types(text)
+
+
+def test_bare_long_digit_run_is_not_emitted() -> None:
+    assert detect("ref 1234567890123 end") == []
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "+1 415 555 1234",
+        "(415) 555-1234",
+        "415-555-1234",
+        "415.555.1234",
+        "415 555 1234",
+        "call 555 1234",
+        "Mobile-4155550134",
+        "Phone-415-555-0134",
+        "tel:+14155550134",
+    ],
+)
+def test_phone_shapes(phone: str) -> None:
+    assert _types(phone) == ["phone"]
+
+
+def test_cue_span_is_the_number_only() -> None:
+    text = "Mobile-4155550134"
+    (d,) = detect(text)
+    assert text[d.start : d.end] == "4155550134"
+
+
+@pytest.mark.parametrize(
+    "addr",
+    [
+        "alice%40example.com",
+        "ali\u200bce@exam\u200bple.com",
+        "\uff41\uff4c\uff49\uff43\uff45\uff20\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45\uff0e\uff43\uff4f\uff4d",
+    ],
+)
+def test_obfuscated_email_spans_whole_original(addr: str) -> None:
+    (d,) = detect(addr)
+    assert (d.data_type, d.start, d.end) == ("email", 0, len(addr))
+    assert full_match(addr) == "email"
+
+
+def test_percent_encoded_span_in_context() -> None:
+    text = "mail alice%40example.com now"
+    (d,) = detect(text)
+    assert text[d.start : d.end] == "alice%40example.com"
+
+
+def test_transforms_on_non_normalised_input() -> None:
+    wide = "".join(chr(ord(c) + 0xFEE0) if c.isdigit() else c for c in "4111 1111 1111 1111")
+    assert generalize("email", "alice%40example.com") == "example.com"
+    assert truncate("credit_card", wide) == "1111"
+
+
+def test_percent_decoding_happens_once() -> None:
+    assert detect("alice%2540example.com") == []

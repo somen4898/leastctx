@@ -374,3 +374,41 @@ def test_thousands_of_detections_are_fast() -> None:
     assert time.perf_counter() - start < 0.050
     assert len(changes) == 2000
     assert out["body"].strip() == ""
+
+
+_ADVERSARIAL = [
+    "sk-",
+    "AKIA",
+    "ghp_",
+    "xoxb-",
+    "AIza",
+    "eyJa.",
+    "-----BEGIN PRIVATE KEY-----",
+    "a.",
+    "a@",
+    "a@b.",
+    "1 ",
+    "1-",
+    "123-45-",
+    "born ",
+    "dob 1990-",
+    "1.1.1.",
+    "+1 ",
+    "(415) ",
+    "415-555-",
+    "call ",
+    "12 Main ",
+    "%4",
+    "\u200b",
+    "\uff21",
+]
+
+
+@pytest.mark.parametrize("unit", _ADVERSARIAL)
+def test_detector_regexes_linear_on_adversarial_input(unit: str) -> None:
+    from switchboard.minimizer.detectors import detect
+
+    blob = unit * (20_000 // len(unit))
+    start = time.perf_counter()
+    detect(blob)
+    assert time.perf_counter() - start < 0.05
