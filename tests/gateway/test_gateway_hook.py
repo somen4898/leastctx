@@ -17,10 +17,12 @@ with warnings.catch_warnings():
     from switchboard.gateway.hook import SwitchboardHook
 
 from switchboard.config.schema import SwitchboardConfig
+from switchboard.core.hashing import value_hash
 from switchboard.core.sessions import InMemorySessionStore
 from switchboard.core.trace import TraceSink
 from switchboard.core.types import TraceEvent
 from switchboard.gateway.providers import search_family
+from switchboard.gateway.session_id import session_id_for
 from switchboard.router.classify import last_user_text
 from switchboard.router.tiered import TieredRouter
 from switchboard.tools.selector import ProviderToolSelector
@@ -40,6 +42,10 @@ class ListSink(TraceSink):
 
     def of(self, stage: str) -> list[TraceEvent]:
         return [e for e in self.events if e.stage == stage]
+
+
+def _sid(raw: str, caller: str = "anonymous") -> str:
+    return "s-" + value_hash(f"{caller}\x00{raw}", SALT)[:32]
 
 
 def _tool(name: str) -> dict[str, Any]:
@@ -97,8 +103,8 @@ def test_sets_model_and_session(simple_hook: tuple[SwitchboardHook, ListSink]) -
     hook, _ = simple_hook
     out = hook.prepare(_user("hi"), HEADERS, "acompletion")
     assert out["model"] == HAIKU
-    assert out["litellm_session_id"] == "sess-1"
-    assert hook.store.get("sess-1").pin is not None
+    assert out["litellm_session_id"] == _sid("sess-1")
+    assert hook.store.get(_sid("sess-1")).pin is not None
 
 
 def test_pin_held_on_tool_result() -> None:
@@ -184,7 +190,7 @@ def test_mixed_providers_one_plan_per_family() -> None:
     assert _bytes(t1) == _bytes(t2) == _bytes(t5)
     assert _bytes(t3) == _bytes(t4)
     assert t3["tools"][0] == {"type": "tool_search"}
-    assert set(hook.store.get("sess-1").extra["tool_plans"]) == {"anthropic", "openai"}
+    assert set(hook.store.get(_sid("sess-1")).extra["tool_plans"]) == {"anthropic", "openai"}
 
 
 @pytest.mark.parametrize("tools", [None, []])
@@ -197,7 +203,7 @@ def test_no_tools_untouched(
     assert out.get("tools") == tools
     assert ("tools" in out) == (tools is not None)
     assert sink.of("gateway.tools") == []
-    assert hook.store.get("sess-1").extra.get("tool_plans") is None
+    assert hook.store.get(_sid("sess-1")).extra.get("tool_plans") is None
 
 
 def test_messages_call_type_routes_only(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
@@ -205,7 +211,7 @@ def test_messages_call_type_routes_only(simple_hook: tuple[SwitchboardHook, List
     tools = _tools(25)
     out = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "anthropic_messages")
     assert out["model"] == HAIKU
-    assert out["litellm_session_id"] == "sess-1"
+    assert out["litellm_session_id"] == _sid("sess-1")
     assert out["tools"] == tools
     assert len(sink.of("gateway.route")) == 1
     assert sink.of("gateway.tools") == []
@@ -215,7 +221,7 @@ def test_trace_events_emitted(simple_hook: tuple[SwitchboardHook, ListSink]) -> 
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
     route = sink.of("gateway.route")[0]
-    assert route.session_id == "sess-1"
+    assert route.session_id == _sid("sess-1")
     assert route.payload == {"model": HAIKU, "tier": "simple", "reason": "tier simple"}
     assert sink.of("gateway.tools")[0].payload == {
         "family": "anthropic",
@@ -232,7 +238,7 @@ def test_async_hook_reads_proxy_request_headers(
     data = _user("hi", _tools(3))
     data["proxy_server_request"] = {"headers": {"X-Switchboard-Session": "from-header"}}
     out = asyncio.run(hook.async_pre_call_hook(None, None, data, "acompletion"))
-    assert out["litellm_session_id"] == "from-header"
+    assert out["litellm_session_id"] == _sid("from-header")
     assert out["model"] == HAIKU
 
 
@@ -244,7 +250,7 @@ def test_non_chat_call_types_untouched(
     data: dict[str, Any] = {"model": "client-model", "input": "hi"}
     before = copy.deepcopy(data)
     assert hook.prepare(data, HEADERS, call_type) == before
-    assert hook.store.get("sess-1").pin is None
+    assert hook.store.get(_sid("sess-1")).pin is None
     assert sink.events == []
 
 
@@ -262,7 +268,7 @@ def test_non_function_tools_passthrough(simple_hook: tuple[SwitchboardHook, List
     assert [e.payload for e in sink.of("gateway.tools")] == [
         {"family": "anthropic", "mode": "passthrough", "skipped": "non_function_tools"}
     ]
-    assert hook.store.get("sess-1").extra.get("tool_plans") is None
+    assert hook.store.get(_sid("sess-1")).extra.get("tool_plans") is None
 
 
 def test_unplanned_reported_once_across_turns(
@@ -309,3 +315,56 @@ def test_non_function_tool_mid_session_keeps_stored_plan(
     ]
     hook.prepare(_tool_result("hi", [*late, {"type": "web_search"}]), HEADERS, "acompletion")
     assert json.dumps(second["tools"]) == json.dumps(first["tools"])
+
+
+def _prepare_as(
+    hook: SwitchboardHook, caller: str, data: dict[str, Any], headers: Any = None
+) -> Any:
+    return hook.prepare(data, headers or {}, "acompletion", caller=caller)
+
+
+def test_callers_with_identical_prompts_get_separate_sessions_and_pins() -> None:
+    hook, _ = _make({"simple": HAIKU, "complex": GPT}, {"hi": "simple", "big": "complex"})
+    a = _prepare_as(hook, "tok-a", _user("hi"))
+    b = _prepare_as(hook, "tok-b", _user("hi"))
+    assert a["litellm_session_id"] != b["litellm_session_id"]
+    assert a["litellm_session_id"].startswith("s-")
+    # caller A's session moves to a new tier; B's pin is unaffected
+    a2 = _prepare_as(hook, "tok-a", _user("big"))
+    assert a2["model"] == GPT
+    b2 = _prepare_as(hook, "tok-b", _tool_result("hi"))
+    assert b2["model"] == HAIKU
+    assert hook.store.get(b["litellm_session_id"]).pin.model == HAIKU  # type: ignore[union-attr]
+
+
+def test_caller_cannot_address_another_callers_session_header() -> None:
+    hook, _ = _make({"simple": HAIKU}, {"hi": "simple"})
+    a = _prepare_as(hook, "tok-a", _user("hi"), HEADERS)
+    b = _prepare_as(hook, "tok-b", _user("hi"), HEADERS)
+    assert a["litellm_session_id"] == _sid("sess-1", "tok-a")
+    assert b["litellm_session_id"] == _sid("sess-1", "tok-b")
+    assert a["litellm_session_id"] != b["litellm_session_id"]
+
+
+def test_async_hook_uses_user_id_then_token_then_api_key() -> None:
+    from types import SimpleNamespace
+
+    hook, sink = _make({"simple": HAIKU}, {"hi": "simple"})
+
+    def run(key: Any) -> str:
+        out = asyncio.run(hook.async_pre_call_hook(key, None, _user("hi"), "acompletion"))
+        return str(out["litellm_session_id"])
+
+    both = SimpleNamespace(user_id="u1", token="t1", api_key="k1")
+    assert run(both) == _sid(_derived(hook), "u1")
+    assert run(SimpleNamespace(user_id="", token="t1", api_key="k1")) == _sid(_derived(hook), "t1")
+    assert run(SimpleNamespace(user_id=None, token=None, api_key="k1")) == _sid(
+        _derived(hook), "k1"
+    )
+    assert run(None) == _sid(_derived(hook), "anonymous")
+    assert run(SimpleNamespace(user_id="u2", token="t1")) != run(both)
+    assert {e.session_id for e in sink.of("gateway.route")} >= {run(both)}
+
+
+def _derived(hook: SwitchboardHook) -> str:
+    return session_id_for(_user("hi"), {}, hook.salt)

@@ -180,5 +180,6 @@ def test_cost_trace_written(client: TestClient, trace_path: Path) -> None:
     by_stage = {e["stage"]: e for e in events}
     assert {"gateway.route", "gateway.tools", "gateway.cost"} <= set(by_stage)
     cost = by_stage["gateway.cost"]
-    assert cost["session_id"] == SESSION
+    assert cost["session_id"] == by_stage["gateway.route"]["session_id"]
+    assert cost["session_id"].startswith("s-") and SESSION not in cost["session_id"]
     assert cost["payload"]["response_cost"] > 0

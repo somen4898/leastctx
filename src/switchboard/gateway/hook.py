@@ -9,6 +9,7 @@ from typing import Any
 
 from litellm.integrations.custom_logger import CustomLogger
 
+from switchboard.core.hashing import value_hash
 from switchboard.core.interfaces import Router, ToolSelector
 from switchboard.core.sessions import InMemorySessionStore
 from switchboard.core.trace import TraceSink
@@ -65,6 +66,15 @@ def _any_name(tool: Any) -> str:
     return str(tool)
 
 
+def caller_id(user_api_key_dict: Any) -> str:
+    """Who is calling: user id, else the stored key hash, else the key, else anonymous."""
+    for attr in ("user_id", "token", "api_key"):
+        value = getattr(user_api_key_dict, attr, None)
+        if value:
+            return str(value)
+    return "anonymous"
+
+
 class SwitchboardHook(CustomLogger):
     def __init__(
         self,
@@ -89,7 +99,12 @@ class SwitchboardHook(CustomLogger):
     ) -> dict[str, Any]:
         request = data.get("proxy_server_request")
         headers = request.get("headers") if isinstance(request, Mapping) else None
-        return self.prepare(data, headers if isinstance(headers, Mapping) else {}, call_type)
+        return self.prepare(
+            data,
+            headers if isinstance(headers, Mapping) else {},
+            call_type,
+            caller=caller_id(user_api_key_dict),
+        )
 
     async def async_log_success_event(
         self, kwargs: dict[str, Any], response_obj: Any, start_time: Any, end_time: Any
@@ -100,11 +115,16 @@ class SwitchboardHook(CustomLogger):
             self.sink.emit(event)
 
     def prepare(
-        self, data: dict[str, Any], headers: Mapping[str, str], call_type: str
+        self,
+        data: dict[str, Any],
+        headers: Mapping[str, str],
+        call_type: str,
+        caller: str = "anonymous",
     ) -> dict[str, Any]:
         if call_type not in ROUTED_CALL_TYPES:
             return data
-        sid = session_id_for(data, headers, self.salt)
+        raw_id = session_id_for(data, headers, self.salt)
+        sid = "s-" + value_hash(f"{caller}\x00{raw_id}", self.salt)[:32]
         session = self.store.get(sid)
         data["litellm_session_id"] = sid
 
