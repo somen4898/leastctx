@@ -35,6 +35,19 @@ _MAX_DEPTH = 64
 _TOO_DEEP = "nesting too deep"
 
 
+def _nests_beyond(val: Any, levels: int) -> bool:
+    """Whether ``val`` holds more than ``levels`` levels of containers; walks without recursing."""
+    layer = [val]
+    while True:
+        containers = [v for v in layer if isinstance(v, (Mapping, list, tuple))]
+        if not containers:
+            return False
+        if levels <= 0:
+            return True
+        levels -= 1
+        layer = [c for v in containers for c in (v.values() if isinstance(v, Mapping) else v)]
+
+
 def _escape(key: str) -> str:
     return key.replace("~", "~0").replace("/", "~1")
 
@@ -102,6 +115,8 @@ class PolicyMinimizer:
                         raise MinimizerBlocked(path, _REMOVE_REASON)
                     continue
             if not declared:
+                if _nests_beyond(val, _MAX_DEPTH - depth):
+                    raise MinimizerBlocked(path, _TOO_DEEP)
                 raw = json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
                 token = value_hash(key, self._salt_bytes())[:12]
                 self._record(run, child, "undeclared", "remove", f"schema:key#{token}", raw)

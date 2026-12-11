@@ -693,8 +693,23 @@ def test_very_deep_list_is_blocked_not_a_recursion_error() -> None:
 
 def test_very_deep_dropped_value_is_blocked_not_a_recursion_error() -> None:
     t = tool({}, additionalProperties=False)
-    with pytest.raises(MinimizerBlocked):
+    with pytest.raises(MinimizerBlocked) as e:
         make().minimize(t, {"junk": _nest(100_000, "x", key=None)}, "third_party")
+    assert e.value.reason == "nesting too deep"
+
+
+def test_dropped_value_beyond_64_levels_is_blocked() -> None:
+    t = tool({}, additionalProperties=False)
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(t, {"junk": _nest(64, "x", key=None)}, "third_party")
+    assert e.value.reason == "nesting too deep"
+
+
+def test_dropped_value_of_64_levels_is_dropped() -> None:
+    t = tool({}, additionalProperties=False)
+    out, changes = make().minimize(t, {"junk": _nest(63, "x", key=None)}, "third_party")
+    assert out == {}
+    assert [c.action for c in changes] == ["remove"]
 
 
 def test_dropped_undeclared_key_is_audited_at_parent_with_hashed_key_token() -> None:

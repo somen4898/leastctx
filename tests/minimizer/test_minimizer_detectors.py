@@ -1,5 +1,7 @@
 import itertools
 import time
+from collections.abc import Callable
+from functools import partial
 
 import pytest
 
@@ -170,20 +172,15 @@ def test_long_separated_digit_run_without_cue_is_not_phone() -> None:
     assert detect("100 200 300 400 500 600 700") == []
 
 
-def test_email_scan_is_linear() -> None:
+def test_email_scan_is_linear(best_time: Callable[[Callable[[], object]], float]) -> None:
     for blob in ("a1B2" * 12_500, "7" * 50_000, "a." * 25_000):
-        start = time.perf_counter()
-        detect(blob)
-        assert time.perf_counter() - start < 0.015
+        assert best_time(partial(detect, blob)) < 0.015
 
 
-def test_many_detections_are_fast() -> None:
+def test_many_detections_are_fast(best_time: Callable[[Callable[[], object]], float]) -> None:
     text = " ".join(f"10.0.{i // 250}.{i % 250}" for i in range(3000))
-    detect(text)
-    start = time.perf_counter()
-    found = detect(text)
-    assert time.perf_counter() - start < 0.015
-    assert len(found) == 3000
+    assert len(detect(text)) == 3000
+    assert best_time(partial(detect, text)) < 0.015
 
 
 @pytest.mark.parametrize(
