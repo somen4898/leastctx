@@ -5,8 +5,9 @@ from __future__ import annotations
 import importlib
 import json
 import threading
+import time
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,26 @@ USAGE_ANTHROPIC = {
     "cache_read_input_tokens": 3,
     "cache_creation_input_tokens": 5,
 }
+
+
+def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> bool:
+    """Poll `predicate` every 20ms until true or `timeout` seconds pass; returns its last value."""
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+_CALLBACK_LISTS = (
+    "callbacks",
+    "input_callback",
+    "success_callback",
+    "failure_callback",
+    "_async_success_callback",
+    "_async_failure_callback",
+)
 
 
 @dataclass
@@ -249,10 +270,13 @@ def proxy_client(
         import litellm.proxy.proxy_server as proxy_server
 
         proxy_server = importlib.reload(proxy_server)
-        saved = list(litellm.callbacks)
+        # LiteLLM de-duplicates custom loggers by class across these lists, so a hook left over
+        # from an earlier test would shadow the new one.
+        saved = {name: list(getattr(litellm, name)) for name in _CALLBACK_LISTS}
         try:
             with TestClient(proxy_server.app) as client:
                 client.headers["Authorization"] = "Bearer sk-test-master"
                 yield client
         finally:
-            litellm.callbacks = saved
+            for name, items in saved.items():
+                setattr(litellm, name, items)

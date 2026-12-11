@@ -20,6 +20,31 @@ from switchboard.tools.selector import stored_plan
 CHAT_CALL_TYPES = ("completion", "acompletion")
 
 
+def _number(value: Any) -> float:
+    return float(value) if isinstance(value, int | float) else 0.0
+
+
+def cost_event(slo: Mapping[str, Any]) -> TraceEvent | None:
+    """Trace event from a LiteLLM standard logging object; None without a session id."""
+    sid = slo.get("session_id")
+    if not sid:
+        return None
+    breakdown = slo.get("cost_breakdown")
+    parts: Mapping[str, Any] = breakdown if isinstance(breakdown, Mapping) else {}
+    return TraceEvent.now(
+        str(sid),
+        "gateway.cost",
+        {
+            "model": slo.get("model"),
+            "response_cost": _number(slo.get("response_cost")),
+            "input_cost": _number(parts.get("input_cost")),
+            "output_cost": _number(parts.get("output_cost")),
+            "cache_read_cost": _number(parts.get("cache_read_cost")),
+            "cache_creation_cost": _number(parts.get("cache_creation_cost")),
+        },
+    )
+
+
 class SwitchboardHook(CustomLogger):
     def __init__(
         self,
@@ -42,6 +67,14 @@ class SwitchboardHook(CustomLogger):
         request = data.get("proxy_server_request")
         headers = request.get("headers") if isinstance(request, Mapping) else None
         return self.prepare(data, headers if isinstance(headers, Mapping) else {}, call_type)
+
+    async def async_log_success_event(
+        self, kwargs: dict[str, Any], response_obj: Any, start_time: Any, end_time: Any
+    ) -> None:
+        slo = kwargs.get("standard_logging_object")
+        event = cost_event(slo) if isinstance(slo, Mapping) else None
+        if event is not None:
+            self.sink.emit(event)
 
     def prepare(
         self, data: dict[str, Any], headers: Mapping[str, str], call_type: str
