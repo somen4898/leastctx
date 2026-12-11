@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import threading
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -185,14 +186,24 @@ class FakeProvider:
                 if self.path.endswith("/messages"):
                     reply, sse = anthropic_reply(model), anthropic_stream(model)
                 elif self.path.endswith("/responses"):
+                    if stream:  # streaming Responses is not implemented by this fake
+                        self._send(501, b'{"error": "fake: /responses streaming unsupported"}')
+                        return
                     reply, sse = openai_responses_reply(model), b""
-                else:
+                elif self.path.endswith("/chat/completions"):
                     reply, sse = openai_chat_reply(model), openai_chat_stream(model)
+                else:
+                    self._send(404, b'{"error": "fake: unknown path"}')
+                    return
                 if provider.reply_with is not None:
                     reply, stream = provider.reply_with, False
-                payload = sse if stream and sse else json.dumps(reply).encode()
-                self.send_response(200)
-                ctype = "text/event-stream" if stream and sse else "application/json"
+                if stream and sse:
+                    self._send(200, sse, "text/event-stream")
+                else:
+                    self._send(200, json.dumps(reply).encode())
+
+            def _send(self, status: int, payload: bytes, ctype: str = "application/json") -> None:
+                self.send_response(status)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
@@ -224,19 +235,24 @@ def proxy_client(
     config: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
     """Boot the LiteLLM proxy app from `config` in-process (startup runs)."""
-    import litellm
+    with warnings.catch_warnings():
+        # litellm declares TypedDicts with ReadOnly items; pydantic warns once per class.
+        warnings.filterwarnings(
+            "ignore", message=r".*using the `ReadOnly` qualifier", category=UserWarning
+        )
+        import litellm
 
-    path = tmp_path / "litellm_config.yaml"
-    path.write_text(yaml.safe_dump(config))
-    monkeypatch.setenv("CONFIG_FILE_PATH", str(path))
-    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master")
-    import litellm.proxy.proxy_server as proxy_server
+        path = tmp_path / "litellm_config.yaml"
+        path.write_text(yaml.safe_dump(config))
+        monkeypatch.setenv("CONFIG_FILE_PATH", str(path))
+        monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master")
+        import litellm.proxy.proxy_server as proxy_server
 
-    proxy_server = importlib.reload(proxy_server)
-    saved = list(litellm.callbacks)
-    try:
-        with TestClient(proxy_server.app) as client:
-            client.headers["Authorization"] = "Bearer sk-test-master"
-            yield client
-    finally:
-        litellm.callbacks = saved
+        proxy_server = importlib.reload(proxy_server)
+        saved = list(litellm.callbacks)
+        try:
+            with TestClient(proxy_server.app) as client:
+                client.headers["Authorization"] = "Bearer sk-test-master"
+                yield client
+        finally:
+            litellm.callbacks = saved

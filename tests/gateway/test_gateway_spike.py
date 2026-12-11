@@ -131,7 +131,7 @@ def test_spike_openai_chat_unbridged_documented(
     assert [r.path for r in provider.requests] == ["/v1/chat/completions"]
     body = provider.requests[0].body
     assert body["model"] == "gpt-5.4"
-    assert body["tools"][-1] == {"type": "tool_search"}
+    assert body["tools"][0] == {"type": "tool_search"}
     real = [t for t in body["tools"] if t["type"] == "function"]
     assert len(real) == N_TOOLS
     assert all(t["defer_loading"] is True for t in real)
@@ -162,12 +162,16 @@ def test_spike_openai_chat(
 def test_spike_cache_control_not_stripped_by_litellm(
     provider: FakeProvider, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spike_env: None
 ) -> None:
+    """Pins third-party behaviour: LiteLLM leaves cache_control on deferred tools.
+
+    Expected to break on a LiteLLM upgrade; then re-check whether the renderer must strip it.
+    """
     info = _anthropic_setup(monkeypatch)
     monkeypatch.setenv("SPIKE_KEEP_CACHE_CONTROL", "1")
     cfg = _config(provider, "anthropic/claude-haiku-4-5", info)
     with proxy_client(cfg, tmp_path, monkeypatch) as client:
         assert _chat(client, _tools()).status_code == 200
-    first = provider.requests[0].body["tools"][0]
+    first = provider.requests[0].body["tools"][1]  # tools[0] is the search tool
     assert first["defer_loading"] is True
     assert first["cache_control"] == {"type": "ephemeral"}
 
@@ -228,6 +232,10 @@ def test_spike_append_deferred_keeps_visible(
     first, second = provider.requests
     assert len(_visible(first)) == 3  # two real tools plus the search tool
     assert json.dumps(_visible(first)) == json.dumps(_visible(second))
+    # Search tool is first, so the second request's whole tools array extends the first's.
+    assert first.body["tools"][0]["type"] == "tool_search_tool_bm25_20251119"
+    n = len(first.body["tools"])
+    assert json.dumps(second.body["tools"][:n]) == json.dumps(first.body["tools"])
     assert len(second.body["tools"]) == len(first.body["tools"]) + 1
 
 

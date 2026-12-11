@@ -59,7 +59,9 @@ class SpikeHook(CustomLogger):
         tools = data.get("tools")
         if tools:
             visible = int(os.environ.get("SPIKE_VISIBLE", "0"))
-            out: list[dict[str, Any]] = []
+            search = SEARCH_TOOLS.get(os.environ.get("SPIKE_SEARCH", ""))
+            # Search tool FIRST: appending deferred tools later then only extends the array.
+            out: list[dict[str, Any]] = [dict(search)] if search is not None else []
             for i, tool in enumerate(tools):
                 tool = copy.deepcopy(tool)
                 if i >= visible:
@@ -67,9 +69,6 @@ class SpikeHook(CustomLogger):
                     if os.environ.get("SPIKE_KEEP_CACHE_CONTROL") != "1":
                         tool.pop("cache_control", None)
                 out.append(tool)
-            search = SEARCH_TOOLS.get(os.environ.get("SPIKE_SEARCH", ""))
-            if search is not None:
-                out.append(dict(search))
             data["tools"] = out
         return data
 
