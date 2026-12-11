@@ -85,11 +85,14 @@ def _sidecar_bytes(servers: Mapping[str, Any], original_text: str, wrapped_sha: 
 
 
 def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = None) -> WrapReport:
+    path = path.resolve()
     raw = path.read_bytes()
     config = read_mcp_config(path)
     sidecar = sidecar_path(path)
-    if sidecar.exists():
-        saved, original_text, _ = _read_sidecar(sidecar)
+    resumed = sidecar.exists()
+    if resumed:
+        saved, _, _ = _read_sidecar(sidecar)
+        original_text = ""
     else:
         saved, original_text = {}, raw.decode("utf-8")
     saved = dict(saved)
@@ -120,7 +123,7 @@ def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = N
         config_bytes = _dump(config)
         _atomic_write(
             sidecar,
-            _sidecar_bytes(saved, original_text, _sha256(config_bytes)),
+            _sidecar_bytes(saved, original_text, "" if resumed else _sha256(config_bytes)),
             0o600,
         )
         _atomic_write(path, config_bytes, _file_mode(path))
@@ -128,6 +131,7 @@ def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = N
 
 
 def unwrap_config(path: Path) -> tuple[str, ...]:
+    path = path.resolve()
     config = read_mcp_config(path)
     sidecar = sidecar_path(path)
     if not sidecar.exists():
@@ -146,7 +150,7 @@ def unwrap_config(path: Path) -> tuple[str, ...]:
         n for n, e in servers.items() if n in saved and isinstance(e, dict) and is_wrapped(e)
     )
     mode = _file_mode(path)
-    if _sha256(path.read_bytes()) == wrapped_sha:
+    if wrapped_sha and _sha256(path.read_bytes()) == wrapped_sha:
         _atomic_write(path, original_text.encode("utf-8"), mode)
         sidecar.unlink()
         return restored
@@ -159,7 +163,7 @@ def unwrap_config(path: Path) -> tuple[str, ...]:
     if leftovers:
         _atomic_write(
             sidecar,
-            _sidecar_bytes(leftovers, original_text, _sha256(config_bytes)),
+            _sidecar_bytes(leftovers, "", ""),
             0o600,
         )
     else:

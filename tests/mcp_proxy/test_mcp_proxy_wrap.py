@@ -114,9 +114,8 @@ def test_rewrap_wraps_new_server_only(tmp_path: Path) -> None:
     report = wrap_config(cfg, command="switchboard")
     assert report.wrapped == ("new",)
     assert report.already == ("fs", "web")
-    # original_text from the first wrap survives the re-wrap.
     sidecar = _load(sidecar_path(cfg))
-    assert sidecar["switchboard"]["original_text"] == ORIG_TEXT
+    assert sidecar["switchboard"] == {"original_text": "", "wrapped_sha256": ""}
     assert set(sidecar["mcpServers"]) == {"fs", "web", "new"}
 
 
@@ -162,3 +161,48 @@ def test_sidecar_feeds_load_upstream(tmp_path: Path) -> None:
     entry = load_upstream(sidecar_path(cfg), "fs")["mcpServers"]["fs"]
     assert entry["command"] == "npx"
     assert entry["args"] == ["fs"]
+
+
+def test_unwrap_after_edit_and_rewrap_keeps_edits(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    wrap_config(cfg, command="switchboard")
+    data = _load(cfg)
+    data["mcpServers"]["new"] = {"command": "n"}
+    data["other"] = 2
+    cfg.write_text(json.dumps(data))
+    wrap_config(cfg, command="switchboard")
+    assert unwrap_config(cfg) == ("fs", "web", "new")
+    result = _load(cfg)
+    assert result["mcpServers"]["new"] == {"command": "n"}
+    assert result["other"] == 2
+    assert result["mcpServers"]["fs"] == FS
+    assert result["mcpServers"]["web"] == WEB
+
+
+def test_second_unwrap_after_partial_is_noop(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    wrap_config(cfg, command="switchboard")
+    data = _load(cfg)
+    del data["mcpServers"]["fs"]
+    cfg.write_text(json.dumps(data))
+    assert unwrap_config(cfg) == ("web",)
+    before = cfg.read_bytes()
+    assert unwrap_config(cfg) == ()
+    assert cfg.read_bytes() == before
+    assert "fs" not in _load(cfg)["mcpServers"]
+
+
+def test_wrap_follows_symlink(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    target = real / "mcp.json"
+    target.write_text(ORIG_TEXT)
+    link = tmp_path / "mcp.json"
+    link.symlink_to(target)
+    wrap_config(link, command="switchboard")
+    assert link.is_symlink()
+    assert is_wrapped(_load(target)["mcpServers"]["fs"])
+    assert sidecar_path(target).exists()
+    unwrap_config(link)
+    assert link.is_symlink()
+    assert target.read_text() == ORIG_TEXT
