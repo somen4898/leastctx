@@ -38,6 +38,7 @@ leastctx is an open-source Python bundle that sits between an AI agent and the m
 - [Roadmap](#roadmap)
 - [Project layout](#project-layout)
 - [Development](#development)
+- [Security notes on LiteLLM](#security-notes-on-litellm)
 - [Licence](#licence)
 - [Acknowledgements](#acknowledgements)
 
@@ -640,6 +641,15 @@ uv run pytest -q            # includes a build check that package data ships in 
 ```
 
 Tests never touch the network: provider calls are faked or replayed, and `LITELLM_LOCAL_MODEL_COST_MAP=True` is set so LiteLLM does not fetch its price map. CI runs the same four commands on Python 3.11 and 3.13. The design and the research behind it are in [docs/design.md](docs/design.md) and [docs/research.md](docs/research.md). Tests use only public interfaces. The test layout rules (one folder per area, unique test file names, a single `conftest.py`) are enforced by a test.
+
+## Security notes on LiteLLM
+
+- The gateway depends on LiteLLM, pinned exactly (`litellm[proxy]==1.113.2`) and locked with hashes in `uv.lock`.
+- LiteLLM had compromised releases on PyPI in 2026: **1.82.7, 1.82.8 and 1.107.0. Never install those.** They are no longer listed on PyPI.
+- Upgrade LiteLLM deliberately, after checking the release, not automatically through a loose version range or a bot.
+- Run the gateway with only the provider API keys it needs for the tiers you configured.
+- LiteLLM is an optional extra (`gateway`). The minimizer, the MCP proxy and the evals work without it.
+- Cost figures come from LiteLLM's price data. Check them against a provider invoice before relying on them.
 
 ## Licence
 
