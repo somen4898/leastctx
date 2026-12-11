@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
 from switchboard.core import SensitiveDataType
+from switchboard.minimizer.detectors import luhn
 
 FieldPurpose = Literal[
     "recipient", "contact", "credential", "identifier", "date", "url", "free_text", "other"
@@ -135,8 +136,11 @@ _FORMATS: dict[str, tuple[FieldPurpose, SensitiveDataType | None]] = {
 
 
 def _tokens(name: str) -> set[str]:
-    parts = _SEPARATORS.split(_CAMEL.sub("_", name))
-    return {p.lower() for p in parts if p}
+    parts = [p.lower() for p in _SEPARATORS.split(_CAMEL.sub("_", name)) if p]
+    tokens = set(parts)
+    if parts and parts[-1] != "to":  # "to" names a recipient only as the whole name or last token
+        tokens.discard("to")
+    return tokens
 
 
 def _name_purpose(tokens: set[str]) -> tuple[FieldPurpose, SensitiveDataType | None] | None:
@@ -210,3 +214,19 @@ def classify_field(name: str, schema: Mapping[str, Any]) -> FieldInfo:
             "description",
         )
     return FieldInfo("free_text", None, "type")
+
+
+def number_hint(data_type: SensitiveDataType | None, value: Any) -> SensitiveDataType | None:
+    """A name-derived hint survives on a number only if the number has that type's shape."""
+    if data_type is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    digits = "".join(c for c in str(value) if c.isdigit())
+    if data_type == "us_ssn":
+        plausible = len(digits) == 9
+    elif data_type == "phone":
+        plausible = 7 <= len(digits) <= 15
+    elif data_type == "credit_card":
+        plausible = 13 <= len(digits) <= 19 and luhn(digits)
+    else:
+        plausible = False
+    return data_type if plausible else None

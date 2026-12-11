@@ -33,6 +33,11 @@ from switchboard.minimizer.fields import FIELD_PURPOSES, classify_field
         ("x", {"type": "string", "format": "ipv4"}, "other", "ip_address"),
         ("id", {"type": "string", "format": "uuid"}, "identifier", None),
         ("x", {"type": "string", "description": "email address of the user"}, "contact", "email"),
+        ("send_to", {"type": "string"}, "recipient", None),
+        ("reply_to", {"type": "string"}, "recipient", None),
+        ("text_to_translate", {"type": "string"}, "free_text", None),
+        ("message_to_send", {"type": "string"}, "free_text", None),
+        ("to_address", {"type": "string"}, "contact", "street_address"),
     ],
 )
 def test_classify(name: str, schema: dict[str, Any], purpose: str, dtype: str | None) -> None:

@@ -66,7 +66,7 @@ def _digits(s: str) -> str:
     return "".join(c for c in s if c.isdigit())
 
 
-def _luhn(digits: str) -> bool:
+def luhn(digits: str) -> bool:
     total = 0
     for i, ch in enumerate(reversed(digits)):
         n = int(ch)
@@ -84,7 +84,7 @@ _FAILSAFE_DIGITS = 13
 
 
 def _rescan(
-    text: str, start: int, end: int, bounds: tuple[int, int], luhn: bool
+    text: str, start: int, end: int, bounds: tuple[int, int], check_luhn: bool
 ) -> list[tuple[int, int]]:
     """Valid sub-windows of a failed candidate, starting at digit groups, longest first."""
     lo, hi = bounds
@@ -102,7 +102,7 @@ def _rescan(
             reach.append((j, total))
         hit = None
         for j, n in reversed(reach):
-            if n >= lo and (not luhn or _luhn(_digits(text[groups[i][0] : groups[j][1]]))):
+            if n >= lo and (not check_luhn or luhn(_digits(text[groups[i][0] : groups[j][1]]))):
                 hit = j
                 break
         if hit is None:
@@ -114,16 +114,16 @@ def _rescan(
 
 
 def _candidates(
-    regex: re.Pattern[str], text: str, bounds: tuple[int, int], luhn: bool
+    regex: re.Pattern[str], text: str, bounds: tuple[int, int], check_luhn: bool
 ) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     for m in regex.finditer(text):
         digits = _digits(m.group())
-        if bounds[0] <= len(digits) <= bounds[1] and (not luhn or _luhn(digits)):
+        if bounds[0] <= len(digits) <= bounds[1] and (not check_luhn or luhn(digits)):
             spans.append(m.span())
             continue
-        inner = _rescan(text, m.start(), m.end(), bounds, luhn)
-        if not inner and not luhn and len(digits) >= _FAILSAFE_DIGITS:
+        inner = _rescan(text, m.start(), m.end(), bounds, check_luhn)
+        if not inner and not check_luhn and len(digits) >= _FAILSAFE_DIGITS:
             inner = [m.span()]
         spans.extend(inner)
     return spans
@@ -135,7 +135,7 @@ def _spans(data_type: SensitiveDataType, text: str) -> list[tuple[int, int]]:
     if data_type == "email":
         return [m.span() for m in _EMAIL_RE.finditer(text)]
     if data_type == "credit_card":
-        return _candidates(_CARD_RE, text, _CARD_DIGITS, luhn=True)
+        return _candidates(_CARD_RE, text, _CARD_DIGITS, check_luhn=True)
     if data_type == "us_ssn":
         return [m.span() for m in _SSN_RE.finditer(text)]
     if data_type == "date_of_birth":
@@ -143,7 +143,7 @@ def _spans(data_type: SensitiveDataType, text: str) -> list[tuple[int, int]]:
     if data_type == "ip_address":
         return [m.span() for m in _IP_RE.finditer(text)]
     if data_type == "phone":
-        return _candidates(_PHONE_RE, text, _PHONE_DIGITS, luhn=False)
+        return _candidates(_PHONE_RE, text, _PHONE_DIGITS, check_luhn=False)
     if data_type == "street_address":
         return [m.span() for m in _STREET_RE.finditer(text)]
     return []
