@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import warnings
+from typing import Any
+
+import pytest
+
+with warnings.catch_warnings():
+    # litellm declares TypedDicts with ReadOnly items; pydantic warns once per class.
+    warnings.filterwarnings(
+        "ignore", message=r".*using the `ReadOnly` qualifier", category=UserWarning
+    )
+    from switchboard.gateway.hook import SwitchboardHook
+
+from switchboard.config.schema import SwitchboardConfig
+from switchboard.core.sessions import InMemorySessionStore
+from switchboard.core.trace import TraceSink
+from switchboard.core.types import TraceEvent
+from switchboard.gateway.providers import search_family
+from switchboard.router.classify import last_user_text
+from switchboard.router.tiered import TieredRouter
+from switchboard.tools.selector import ProviderToolSelector
+
+HAIKU = "anthropic/claude-haiku-4-5"
+GPT = "openai/gpt-5.4"
+HEADERS = {"x-switchboard-session": "sess-1"}
+
+
+class ListSink(TraceSink):
+    def __init__(self) -> None:
+        self.events: list[TraceEvent] = []
+
+    def emit(self, event: TraceEvent) -> None:
+        self.events.append(event)
+
+    def of(self, stage: str) -> list[TraceEvent]:
+        return [e for e in self.events if e.stage == stage]
+
+
+def _tool(name: str) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": f"does {name}",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+
+
+def _tools(count: int) -> list[dict[str, Any]]:
+    return [_tool(f"tool_{i:02d}") for i in range(count)]
+
+
+def _make(tiers: dict[str, str], stubs: dict[str, str]) -> tuple[SwitchboardHook, ListSink]:
+    config = SwitchboardConfig.model_validate({"router": {"tiers": tiers}})
+    sink = ListSink()
+    router = TieredRouter(config, classify=lambda req: stubs[last_user_text(req)])  # type: ignore[arg-type,return-value]
+    families = {model: search_family(model) for model in tiers.values()}
+    hook = SwitchboardHook(
+        router, ProviderToolSelector(config), InMemorySessionStore(), sink, families
+    )
+    return hook, sink
+
+
+def _user(text: str, tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    data: dict[str, Any] = {"model": "ignored", "messages": [{"role": "user", "content": text}]}
+    if tools is not None:
+        data["tools"] = tools
+    return data
+
+
+def _tool_result(text: str, tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    data = _user(text, tools)
+    data["messages"] += [
+        {"role": "assistant", "tool_calls": [{"id": "c1", "type": "function"}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "result"},
+    ]
+    return data
+
+
+def _bytes(data: dict[str, Any]) -> str:
+    return json.dumps(data["tools"], sort_keys=True)
+
+
+@pytest.fixture
+def simple_hook() -> tuple[SwitchboardHook, ListSink]:
+    return _make({"simple": HAIKU}, {"hi": "simple", "again": "simple"})
+
+
+def test_sets_model_and_session(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, _ = simple_hook
+    out = hook.prepare(_user("hi"), HEADERS, "acompletion")
+    assert out["model"] == HAIKU
+    assert out["litellm_session_id"] == "sess-1"
+    assert hook.store.get("sess-1").pin is not None
+
+
+def test_pin_held_on_tool_result() -> None:
+    hook, _ = _make({"simple": HAIKU, "complex": GPT}, {"hi": "simple"})
+    hook.prepare(_user("hi"), HEADERS, "acompletion")
+    out = hook.prepare(_tool_result("hi"), HEADERS, "acompletion")
+    assert out["model"] == HAIKU
+
+
+def test_visible_tools_byte_identical_three_turns(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, _ = simple_hook
+    tools = _tools(25)
+    first = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "acompletion")
+    second = hook.prepare(_tool_result("hi", copy.deepcopy(tools)), HEADERS, "acompletion")
+    reordered = list(reversed(copy.deepcopy(tools)))
+    reordered[0]["cache_control"] = {"type": "ephemeral"}
+    third_in = _user("again", reordered)
+    third_in["messages"] = first_messages = third_in["messages"]
+    first_messages.insert(0, {"role": "user", "content": "hi"})
+    third = hook.prepare(third_in, HEADERS, "acompletion")
+    assert first["tools"][0]["type"] == "tool_search_tool_bm25_20251119"
+    assert _bytes(first) == _bytes(second) == _bytes(third)
+
+
+def test_unplanned_tool_keeps_visible_list(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, _ = simple_hook
+    first = hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    before = _bytes(first)
+    second = hook.prepare(
+        _tool_result("hi", [*_tools(25), _tool("late_tool")]), HEADERS, "acompletion"
+    )
+    assert _bytes(second).startswith(before[:-1])
+    assert first["tools"] == second["tools"][: len(first["tools"])]
+
+
+def test_unplanned_tool_appended_in_native(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    late = [*_tools(25), _tool("late_tool")]
+    second = hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    assert second["tools"][-1]["function"]["name"] == "late_tool"
+    assert second["tools"][-1]["defer_loading"] is True
+    hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    events = sink.of("gateway.tools.unplanned")
+    assert [e.payload for e in events] == [
+        {"family": "anthropic", "names": ["late_tool"], "appended": True}
+    ]
+
+
+def test_unplanned_tool_ignored_in_passthrough(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, sink = simple_hook
+    first = hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
+    second = hook.prepare(
+        _tool_result("hi", [*_tools(5), _tool("late_tool")]), HEADERS, "acompletion"
+    )
+    assert first["tools"] == second["tools"]
+    assert len(second["tools"]) == 5
+    assert sink.of("gateway.tools.unplanned")[0].payload == {
+        "family": "anthropic",
+        "names": ["late_tool"],
+        "appended": False,
+    }
+
+
+def test_mixed_providers_one_plan_per_family() -> None:
+    stubs = {"a": "simple", "b": "complex", "c": "simple"}
+    hook, _ = _make({"simple": HAIKU, "complex": GPT}, stubs)
+    tools = _tools(25)
+
+    def turn(data: dict[str, Any]) -> dict[str, Any]:
+        return hook.prepare(data, HEADERS, "acompletion")
+
+    t1 = turn(_user("a", copy.deepcopy(tools)))
+    t2 = turn(_tool_result("a", copy.deepcopy(tools)))
+    t3 = turn(_user("b", copy.deepcopy(tools)))
+    t4 = turn(_tool_result("b", list(reversed(copy.deepcopy(tools)))))
+    t5 = turn(_user("c", copy.deepcopy(tools)))
+    assert [t["model"] for t in (t1, t2, t3, t4, t5)] == [HAIKU, HAIKU, GPT, GPT, HAIKU]
+    assert _bytes(t1) == _bytes(t2) == _bytes(t5)
+    assert _bytes(t3) == _bytes(t4)
+    assert t3["tools"][0] == {"type": "tool_search"}
+    assert set(hook.store.get("sess-1").extra["tool_plans"]) == {"anthropic", "openai"}
+
+
+@pytest.mark.parametrize("tools", [None, []])
+def test_no_tools_untouched(
+    simple_hook: tuple[SwitchboardHook, ListSink], tools: list[Any] | None
+) -> None:
+    hook, sink = simple_hook
+    data = _user("hi", tools)
+    out = hook.prepare(data, HEADERS, "acompletion")
+    assert out.get("tools") == tools
+    assert ("tools" in out) == (tools is not None)
+    assert sink.of("gateway.tools") == []
+    assert hook.store.get("sess-1").extra.get("tool_plans") is None
+
+
+def test_messages_call_type_routes_only(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, sink = simple_hook
+    tools = _tools(25)
+    out = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "anthropic_messages")
+    assert out["model"] == HAIKU
+    assert out["litellm_session_id"] == "sess-1"
+    assert out["tools"] == tools
+    assert len(sink.of("gateway.route")) == 1
+    assert sink.of("gateway.tools") == []
+
+
+def test_trace_events_emitted(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    route = sink.of("gateway.route")[0]
+    assert route.session_id == "sess-1"
+    assert route.payload == {"model": HAIKU, "tier": "simple", "reason": "tier simple"}
+    assert sink.of("gateway.tools")[0].payload == {
+        "family": "anthropic",
+        "mode": "native",
+        "visible_count": 1,
+        "deferred_count": 25,
+    }
+
+
+def test_async_hook_reads_proxy_request_headers(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, _ = simple_hook
+    data = _user("hi", _tools(3))
+    data["proxy_server_request"] = {"headers": {"X-Switchboard-Session": "from-header"}}
+    out = asyncio.run(hook.async_pre_call_hook(None, None, data, "acompletion"))
+    assert out["litellm_session_id"] == "from-header"
+    assert out["model"] == HAIKU

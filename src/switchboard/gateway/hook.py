@@ -1,0 +1,113 @@
+"""LiteLLM pre-call hook: applies the router and the per-session tool plan."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Mapping
+from typing import Any
+
+from litellm.integrations.custom_logger import CustomLogger
+
+from switchboard.core.interfaces import Router, ToolSelector
+from switchboard.core.sessions import InMemorySessionStore
+from switchboard.core.trace import TraceSink
+from switchboard.core.types import ChatRequest, Session, ToolPlan, TraceEvent
+from switchboard.gateway.session_id import session_id_for
+from switchboard.tools.convert import openai_to_tooldef, tool_name
+from switchboard.tools.render import render_tools
+from switchboard.tools.selector import stored_plan
+
+CHAT_CALL_TYPES = ("completion", "acompletion")
+
+
+class SwitchboardHook(CustomLogger):
+    def __init__(
+        self,
+        router: Router,
+        selector: ToolSelector,
+        store: InMemorySessionStore,
+        sink: TraceSink,
+        model_families: Mapping[str, str],
+    ) -> None:
+        super().__init__()
+        self.router = router
+        self.selector = selector
+        self.store = store
+        self.sink = sink
+        self.model_families = model_families
+
+    async def async_pre_call_hook(
+        self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
+    ) -> dict[str, Any]:
+        request = data.get("proxy_server_request")
+        headers = request.get("headers") if isinstance(request, Mapping) else None
+        return self.prepare(data, headers if isinstance(headers, Mapping) else {}, call_type)
+
+    def prepare(
+        self, data: dict[str, Any], headers: Mapping[str, str], call_type: str
+    ) -> dict[str, Any]:
+        sid = session_id_for(data, headers)
+        session = self.store.get(sid)
+        data["litellm_session_id"] = sid
+
+        choice = self.router.pick(ChatRequest(sid, data), session)
+        session.pin = choice
+        data["model"] = choice.model
+        self._emit(
+            sid,
+            "gateway.route",
+            {"model": choice.model, "tier": choice.tier, "reason": choice.reason},
+        )
+
+        tools = data.get("tools")
+        if call_type in CHAT_CALL_TYPES and tools:
+            family = self.model_families.get(choice.model, "other")
+            data["tools"] = self._render(session, tools, family)
+        return data
+
+    def _render(self, session: Session, tools: list[dict[str, Any]], family: str) -> list[Any]:
+        all_defs: dict[str, list[dict[str, Any]]] = session.extra.setdefault("tool_defs", {})
+        plan = stored_plan(session, family)
+        if plan is None or family not in all_defs:
+            all_defs[family] = copy.deepcopy(tools)
+            plan = self.selector.plan([openai_to_tooldef(t) for t in tools], family, session)
+        else:
+            self._handle_unplanned(session, tools, family, plan, all_defs[family])
+
+        rendered = render_tools(plan, all_defs[family], family)
+        deferred = sum(1 for t in rendered if t.get("defer_loading") is True)
+        self._emit(
+            session.session_id,
+            "gateway.tools",
+            {
+                "family": family,
+                "mode": plan.mode,
+                "visible_count": len(rendered) - deferred,
+                "deferred_count": deferred,
+            },
+        )
+        return rendered
+
+    def _handle_unplanned(
+        self,
+        session: Session,
+        tools: list[dict[str, Any]],
+        family: str,
+        plan: ToolPlan,
+        stored: list[dict[str, Any]],
+    ) -> None:
+        known = {tool_name(d) for d in stored}
+        new = [t for t in tools if tool_name(t) not in known]
+        if not new:
+            return
+        appended = plan.mode == "native"
+        if appended:
+            stored.extend(copy.deepcopy(t) for t in new)
+        self._emit(
+            session.session_id,
+            "gateway.tools.unplanned",
+            {"family": family, "names": sorted({tool_name(t) for t in new}), "appended": appended},
+        )
+
+    def _emit(self, sid: str, stage: str, payload: Mapping[str, Any]) -> None:
+        self.sink.emit(TraceEvent.now(sid, stage, payload))
