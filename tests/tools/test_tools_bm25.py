@@ -46,3 +46,11 @@ def test_bm25_no_overlap_and_nonpositive_k() -> None:
     index = BM25Index(TOOLS)
     assert index.search("zebra") == []
     assert index.search("email", k=0) == []
+
+
+def test_null_properties_and_non_dict_property_schema_do_not_raise() -> None:
+    tools: list[ToolDef] = [
+        {"name": "a_tool", "description": "alpha", "inputSchema": {"properties": None}},
+        {"name": "b_tool", "description": "beta", "inputSchema": {"properties": {"x": "oops"}}},
+    ]
+    assert BM25Index(tools).search("alpha") == ["a_tool"]

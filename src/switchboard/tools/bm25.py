@@ -12,16 +12,24 @@ _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 
+def _stem(token: str) -> str:
+    for suffix in ("ing", "ed", "es", "s"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            return token[: -len(suffix)]
+    return token
+
+
 def _tokens(text: str) -> list[str]:
-    return _TOKEN.findall(_CAMEL.sub(" ", text).lower())
+    return [_stem(token) for token in _TOKEN.findall(_CAMEL.sub(" ", text).lower())]
 
 
 def _document(tool: ToolDef) -> list[str]:
     parts = [tool_name(tool), str(tool.get("description", ""))]
-    properties = tool.get("inputSchema", {}).get("properties", {})
+    properties = (tool.get("inputSchema") or {}).get("properties") or {}
     for prop, schema in properties.items():
         parts.append(prop)
-        parts.append(str(schema.get("description", "")))
+        if isinstance(schema, dict):
+            parts.append(str(schema.get("description", "")))
     return [token for part in parts for token in _tokens(part)]
 
 
