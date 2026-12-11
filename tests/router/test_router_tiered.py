@@ -105,6 +105,14 @@ def test_switch_down_two_tiers() -> None:
     assert choice == ModelChoice("m-s", "simple", "switch complex->simple", True)
 
 
+def test_no_down_switch_to_same_model() -> None:
+    pin = _pin("model-x", "reasoning")
+    router = TieredRouter(
+        _config({"simple": "model-x", "reasoning": "model-x"}), classify=_stub({"q": "simple"})
+    )
+    assert router.pick(_user("q"), _session(pin)) is pin
+
+
 def test_pin_without_tier_is_kept() -> None:
     pin = _pin("other", None)
     router = TieredRouter(_config(FOUR_MODELS), classify=_stub({"q": "reasoning"}))
@@ -198,3 +206,16 @@ def test_heuristic_classifier_returns_tier() -> None:
         )
         classify = litellm_heuristic_classifier()
     assert classify(_user("hi")) in FULL_TIERS
+
+
+def test_system_text_includes_top_level_system() -> None:
+    string = ChatRequest("s", {"system": "top", "messages": [{"role": "user", "content": "hi"}]})
+    assert system_text(string) == "top"
+    blocks = ChatRequest(
+        "s",
+        {
+            "system": [{"type": "text", "text": "one"}, {"type": "text", "text": "two"}],
+            "messages": [{"role": "system", "content": "msg"}, {"role": "user", "content": "hi"}],
+        },
+    )
+    assert system_text(blocks) == "one\ntwo\nmsg"

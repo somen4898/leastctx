@@ -171,3 +171,44 @@ def test_litellm_found_next_to_python(tmp_path: Path, monkeypatch: pytest.Monkey
     cfg = _write(tmp_path, VALID)
     gateway_cmd.run(_args("--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")), exec_fn=fake)
     assert fake.calls[0][0] == str(tmp_path / "bin" / "litellm")
+
+
+def test_unknown_router_plugin_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from switchboard.cli import gateway_cmd
+
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: "/opt/bin/litellm")
+    cfg = _write(tmp_path, VALID + "plugins:\n  router: bogus-router\n")
+    fake = FakeExec()
+    code = gateway_cmd.run(
+        _args("--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")), exec_fn=fake
+    )
+    err = capsys.readouterr().err
+    assert code == 2
+    assert fake.calls == []
+    assert "bogus-router" in err
+    assert err.startswith("switchboard gateway: ")
+    assert len(err.splitlines()) == 1
+    assert not (tmp_path / ".switchboard-litellm.yaml").exists()
+
+
+def test_fallback_selector_warns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from switchboard.cli import gateway_cmd
+
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
+    monkeypatch.setattr(shutil, "which", lambda *a, **k: "/opt/bin/litellm")
+    cfg = _write(
+        tmp_path,
+        VALID + "plugins:\n  tool_selector: switchboard.tools.selector:FallbackToolSelector\n",
+    )
+    fake = FakeExec()
+    gateway_cmd.run(_args("--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")), exec_fn=fake)
+    assert len(fake.calls) == 1
+    assert capsys.readouterr().err == (
+        "switchboard gateway: warning: the fallback tool selector needs an MCP proxy that "
+        "serves search_tools and call_tool; the gateway does not execute them\n"
+    )

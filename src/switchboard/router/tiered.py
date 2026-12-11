@@ -39,7 +39,7 @@ class TieredRouter:
         if pin.tier is None:
             return pin
         gap = TIER_ORDER.index(tier) - TIER_ORDER.index(pin.tier)
-        switch = (gap > 0 and model != pin.model) or -gap >= DOWN_SWITCH_MIN_GAP
+        switch = model != pin.model and (gap > 0 or -gap >= DOWN_SWITCH_MIN_GAP)
         if not switch:
             return pin
         return ModelChoice(model, tier, f"switch {pin.tier}->{tier}", True)

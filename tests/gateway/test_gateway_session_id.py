@@ -51,3 +51,26 @@ def test_derived_no_user_and_non_dict_messages() -> None:
     body = {"messages": [{"role": "system", "content": "s"}, "junk", None]}
     assert session_id_for(body, {}).startswith("d-")
     assert session_id_for(body, {}) == session_id_for({"messages": [body["messages"][0]]}, {})
+
+
+def test_top_level_system_distinguishes_sessions() -> None:
+    a = {"system": "you are A", "messages": [{"role": "user", "content": "hi"}]}
+    b = {"system": "you are B", "messages": [{"role": "user", "content": "hi"}]}
+    assert session_id_for(a, {}) != session_id_for(b, {})
+
+
+def test_top_level_system_blocks_ignore_cache_control() -> None:
+    plain = {
+        "system": [{"type": "text", "text": "S"}],
+        "messages": [{"role": "user", "content": "x"}],
+    }
+    cached = {
+        "system": [{"type": "text", "text": "S", "cache_control": {"type": "ephemeral"}}],
+        "messages": [{"role": "user", "content": "x"}],
+    }
+    assert session_id_for(plain, {}) == session_id_for(cached, {})
+
+
+def test_no_system_id_unchanged() -> None:
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    assert session_id_for(body, {}) == "d-617c0e08d2b5b0890a3528ab7c4de0ad"

@@ -22,7 +22,10 @@ def session_id_for(body: Mapping[str, Any], headers: Mapping[str, str]) -> str:
     first_user = next(
         (_normalise(m.get("content")) for m in messages if m.get("role") == "user"), None
     )
-    payload = json.dumps([system_contents, first_user], sort_keys=True)
+    parts: list[Any] = [system_contents, first_user]
+    if body.get("system"):
+        parts.append(_normalise(body["system"]))
+    payload = json.dumps(parts, sort_keys=True)
     return "d-" + hashlib.sha256(payload.encode()).hexdigest()[:32]
 
 

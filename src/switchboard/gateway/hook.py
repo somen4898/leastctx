@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -18,6 +19,9 @@ from switchboard.tools.render import render_tools
 from switchboard.tools.selector import stored_plan
 
 CHAT_CALL_TYPES = ("completion", "acompletion")
+ROUTED_CALL_TYPES = (*CHAT_CALL_TYPES, "anthropic_messages")
+
+logger = logging.getLogger("switchboard.gateway")
 
 
 def _number(value: Any) -> float:
@@ -42,6 +46,14 @@ def cost_event(slo: Mapping[str, Any]) -> TraceEvent | None:
             "cache_read_cost": _number(parts.get("cache_read_cost")),
             "cache_creation_cost": _number(parts.get("cache_creation_cost")),
         },
+    )
+
+
+def _is_function_tool(tool: Any) -> bool:
+    return (
+        isinstance(tool, Mapping)
+        and tool.get("type") == "function"
+        and isinstance(tool.get("function"), Mapping)
     )
 
 
@@ -79,6 +91,8 @@ class SwitchboardHook(CustomLogger):
     def prepare(
         self, data: dict[str, Any], headers: Mapping[str, str], call_type: str
     ) -> dict[str, Any]:
+        if call_type not in ROUTED_CALL_TYPES:
+            return data
         sid = session_id_for(data, headers)
         session = self.store.get(sid)
         data["litellm_session_id"] = sid
@@ -99,6 +113,13 @@ class SwitchboardHook(CustomLogger):
         return data
 
     def _render(self, session: Session, tools: list[dict[str, Any]], family: str) -> list[Any]:
+        if not all(_is_function_tool(t) for t in tools):
+            self._emit(
+                session.session_id,
+                "gateway.tools",
+                {"family": family, "mode": "passthrough", "skipped": "non_function_tools"},
+            )
+            return tools
         all_defs: dict[str, list[dict[str, Any]]] = session.extra.setdefault("tool_defs", {})
         plan = stored_plan(session, family)
         if plan is None or family not in all_defs:
@@ -131,15 +152,27 @@ class SwitchboardHook(CustomLogger):
     ) -> None:
         known = {tool_name(d) for d in stored}
         new = [t for t in tools if tool_name(t) not in known]
-        if not new:
-            return
         appended = plan.mode == "native"
         if appended:
             stored.extend(copy.deepcopy(t) for t in new)
+        reported: list[str] = session.extra.setdefault("reported_unplanned", {}).setdefault(
+            family, []
+        )
+        names = sorted({tool_name(t) for t in new} - set(reported))
+        if not names:
+            return
+        reported.extend(names)
+        if not appended and not session.extra.get("unplanned_warned"):
+            session.extra["unplanned_warned"] = True
+            logger.warning(
+                "%d tool(s) appeared after the tool plan was fixed and stay hidden "
+                "until a new session",
+                len(names),
+            )
         self._emit(
             session.session_id,
             "gateway.tools.unplanned",
-            {"family": family, "names": sorted({tool_name(t) for t in new}), "appended": appended},
+            {"family": family, "names": names, "appended": appended},
         )
 
     def _emit(self, sid: str, stage: str, payload: Mapping[str, Any]) -> None:

@@ -35,6 +35,11 @@ def _cfg(tiers: dict[str, str] | None = None) -> SwitchboardConfig:
     ("model", "family"),
     [
         ("anthropic/claude-haiku-4-5", "anthropic"),
+        ("anthropic/claude-opus-4-1", "anthropic"),
+        ("anthropic/claude-sonnet-4-5", "anthropic"),
+        ("anthropic/claude-3-5-sonnet-20241022", "other"),
+        ("anthropic/claude-3-haiku", "other"),
+        ("anthropic/claude-3-7-sonnet-latest", "other"),
         ("openai/gpt-5.4", "openai"),
         ("openai/gpt-5.10", "openai"),
         ("openai/gpt-6", "openai"),

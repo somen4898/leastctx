@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import logging
 import warnings
 from typing import Any
 
@@ -232,3 +233,63 @@ def test_async_hook_reads_proxy_request_headers(
     out = asyncio.run(hook.async_pre_call_hook(None, None, data, "acompletion"))
     assert out["litellm_session_id"] == "from-header"
     assert out["model"] == HAIKU
+
+
+@pytest.mark.parametrize("call_type", ["aresponses", "aembedding"])
+def test_non_chat_call_types_untouched(
+    simple_hook: tuple[SwitchboardHook, ListSink], call_type: str
+) -> None:
+    hook, sink = simple_hook
+    data: dict[str, Any] = {"model": "client-model", "input": "hi"}
+    before = copy.deepcopy(data)
+    assert hook.prepare(data, HEADERS, call_type) == before
+    assert hook.store.get("sess-1").pin is None
+    assert sink.events == []
+
+
+def test_non_chat_call_type_without_model_no_keyerror() -> None:
+    hook, _ = _make({"simple": HAIKU}, {})
+    out = hook.prepare({"input": "hi"}, HEADERS, "aresponses")
+    assert out == {"input": "hi"}
+
+
+def test_non_function_tools_passthrough(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+    hook, sink = simple_hook
+    tools = [*_tools(25), {"type": "custom", "name": "apply_patch"}]
+    out = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "acompletion")
+    assert out["tools"] == tools
+    assert [e.payload for e in sink.of("gateway.tools")] == [
+        {"family": "anthropic", "mode": "passthrough", "skipped": "non_function_tools"}
+    ]
+    assert hook.store.get("sess-1").extra.get("tool_plans") is None
+
+
+def test_unplanned_reported_once_across_turns(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
+    late = [*_tools(5), _tool("late_tool")]
+    for _ in range(3):
+        hook.prepare(_tool_result("hi", copy.deepcopy(late)), HEADERS, "acompletion")
+    assert len(sink.of("gateway.tools.unplanned")) == 1
+    hook.prepare(_tool_result("hi", [*late, _tool("later")]), HEADERS, "acompletion")
+    assert [e.payload["names"] for e in sink.of("gateway.tools.unplanned")] == [
+        ["late_tool"],
+        ["later"],
+    ]
+
+
+def test_hidden_tools_warning_logged_once(
+    simple_hook: tuple[SwitchboardHook, ListSink], caplog: pytest.LogCaptureFixture
+) -> None:
+    hook, _ = simple_hook
+    hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
+    with caplog.at_level(logging.WARNING, logger="switchboard.gateway"):
+        for extra in ("a", "b"):
+            late = [*_tools(5), _tool(f"late_{extra}")]
+            hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    records = [r for r in caplog.records if r.name == "switchboard.gateway"]
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "new session" in records[0].getMessage()

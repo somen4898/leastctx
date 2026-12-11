@@ -35,7 +35,8 @@ def last_user_text(request: ChatRequest) -> str:
 
 
 def system_text(request: ChatRequest) -> str | None:
-    parts = [_text_of(m.get("content")) for m in request.messages if m.get("role") == "system"]
+    parts = [_text_of(request.body.get("system"))]
+    parts += [_text_of(m.get("content")) for m in request.messages if m.get("role") == "system"]
     parts = [p for p in parts if p]
     return "\n".join(parts) if parts else None
 

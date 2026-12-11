@@ -14,8 +14,19 @@ import yaml
 from pydantic import ValidationError
 
 from switchboard.config import load_config
+from switchboard.config.registry import (
+    ROUTER_GROUP,
+    TOOL_SELECTOR_GROUP,
+    PluginError,
+    resolve,
+)
 from switchboard.gateway.env import CONFIG_ENV, TRACE_ENV
+from switchboard.tools.selector import FallbackToolSelector
 
+FALLBACK_WARNING = (
+    "switchboard gateway: warning: the fallback tool selector needs an MCP proxy that serves "
+    "search_tools and call_tool; the gateway does not execute them"
+)
 GENERATED_NAME = ".switchboard-litellm.yaml"
 
 
@@ -54,13 +65,17 @@ def run(
         return _fail("set LITELLM_MASTER_KEY (clients send it as their API key)")
     try:
         cfg = load_config(config_path)
+        resolve(cfg.plugins.router, ROUTER_GROUP)
+        selector = resolve(cfg.plugins.tool_selector, TOOL_SELECTOR_GROUP)
+        if selector is FallbackToolSelector:
+            print(FALLBACK_WARNING, file=sys.stderr)
         if args.write_config:
             write_litellm_config(cfg, Path(args.write_config))
             return 0
         trace_path.parent.mkdir(parents=True, exist_ok=True)
         generated = trace_path.parent / GENERATED_NAME
         write_litellm_config(cfg, generated)
-    except (OSError, yaml.YAMLError, ValidationError, ValueError) as exc:
+    except (OSError, yaml.YAMLError, ValidationError, ValueError, PluginError) as exc:
         return _fail(f"{config_path}: {exc}")
 
     env = (
