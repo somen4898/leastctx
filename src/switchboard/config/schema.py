@@ -40,9 +40,9 @@ class PluginsConfig(_Strict):
     """Each value is an entry-point name in the matching group, or a dotted path
     (``pkg.module:Attr`` or ``pkg.module.Attr``)."""
 
-    router: str = "passthrough"
-    tool_selector: str = "passthrough"
-    minimizer: str = "identity"
+    router: str = "tiered"
+    tool_selector: str = "provider"
+    minimizer: str = "policy"
 
 
 class SwitchboardConfig(_Strict):

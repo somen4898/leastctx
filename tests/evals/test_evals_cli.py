@@ -18,6 +18,7 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SWITCHBOARD_CONFIG_DIR", str(tmp_path / "sbconfig"))
 
 
 def _card(out: Path) -> dict[str, Any]:
@@ -194,3 +195,32 @@ def test_eval_run_no_covering_record_exit_2(
     err = capsys.readouterr().err
     assert "set router.tiers to fix the ladder" in err
     assert "Traceback" not in err
+
+
+def test_eval_run_without_tiers_uses_the_ladder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    assert main(["eval", "run", "--out", str(out)]) == 0
+    assert (
+        "no router.tiers; using the model ladder: simple=seed-cheap, medium=seed-mid, "
+        "complex=seed-mid, reasoning=seed-best"
+    ) in capsys.readouterr().err
+    assert set(_card(out)["candidate"]["models"]) <= {"seed-cheap", "seed-mid", "seed-best"}
+
+
+def test_eval_run_with_tiers_does_not_derive_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = tmp_path / "sb.yaml"
+    cfg.write_text("router: {tiers: {simple: seed-cheap, reasoning: seed-cheap}}\n")
+    out = tmp_path / "out"
+    assert main(["eval", "run", "--config", str(cfg), "--out", str(out)]) == 0
+    assert "no router.tiers" not in capsys.readouterr().err
+    assert _card(out)["candidate"]["models"] == {"seed-cheap": 24}
+
+
+def test_eval_run_measures_recall_by_default(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert main(["eval", "run", "--out", str(out)]) == 0
+    assert isinstance(_card(out)["search_recall_at_5"], float)

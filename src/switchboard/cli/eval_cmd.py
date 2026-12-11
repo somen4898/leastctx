@@ -7,6 +7,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from switchboard.config.schema import RouterConfig, SwitchboardConfig
+from switchboard.router.tiered import TIER_ORDER
+
 
 def register(sub: argparse._SubParsersAction[Any]) -> None:
     eval_parser = sub.add_parser("eval", help="run the eval suite and print the scorecard")
@@ -21,7 +24,9 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
         "--client-model", help="model the client asked for (default: ladder[-1])"
     )
     run_parser.add_argument("--seed", type=int, default=0)
-    run_parser.add_argument("--tool-search", help="dotted path 'pkg.mod:func' to a ToolSearch")
+    run_parser.add_argument(
+        "--tool-search", help="dotted path 'pkg.mod:func' to a ToolSearch (default: BM25)"
+    )
     run_parser.set_defaults(func=run)
 
 
@@ -30,13 +35,24 @@ def _fail(message: str) -> int:
     return 2
 
 
+def _with_ladder_tiers(config: SwitchboardConfig, ladder: list[str]) -> SwitchboardConfig:
+    """Spread the cheap-to-best ladder over the tiers (config without ``router.tiers``)."""
+    last = len(ladder) - 1
+    tiers = {tier: ladder[round(i * last / 3)] for i, tier in enumerate(TIER_ORDER)}
+    print(
+        "switchboard eval: no router.tiers; using the model ladder: "
+        + ", ".join(f"{tier}={model}" for tier, model in tiers.items()),
+        file=sys.stderr,
+    )
+    return config.model_copy(update={"router": RouterConfig(tiers=tiers)})
+
+
 def run(args: argparse.Namespace) -> int:
     import pydantic
     import yaml
 
     from switchboard.config import (
         PluginError,
-        SwitchboardConfig,
         load_config,
         load_minimizer,
         load_router,
@@ -48,6 +64,7 @@ def run(args: argparse.Namespace) -> int:
         from switchboard.evals import (
             DatasetError,
             Pipeline,
+            bm25_tool_search,
             build_baselines,
             build_scorecard,
             load_dataset,
@@ -68,20 +85,20 @@ def run(args: argparse.Namespace) -> int:
         if config_path is None and Path("switchboard.yaml").is_file():
             config_path = Path("switchboard.yaml")
         config = load_config(config_path) if config_path else SwitchboardConfig()
+        ladder = model_ladder(config, records)
+        if not config.router.tiers:
+            config = _with_ladder_tiers(config, ladder)
         candidate = Pipeline(
             "candidate",
             load_router(config.plugins.router, config),
             load_tool_selector(config.plugins.tool_selector, config),
             load_minimizer(config.plugins.minimizer, config),
         )
-        search = resolve(args.tool_search, group="") if args.tool_search else None
+        search = resolve(args.tool_search, group="") if args.tool_search else bm25_tool_search
     except (DatasetError, yaml.YAMLError, PluginError, FileNotFoundError) as e:
         return _fail(str(e))
     except pydantic.ValidationError as e:
         return _fail(str(e))
-
-    try:
-        ladder = model_ladder(config, records)
     except ValueError as e:
         return _fail(str(e))
     recorded = {m for r in records for m in r.responses}

@@ -110,7 +110,7 @@ class SpySelector:
 
 
 class SpyRouter:
-    def __init__(self, model: str = "anthropic/claude-x") -> None:
+    def __init__(self, model: str = "anthropic/claude-sonnet-4-5") -> None:
         self.requests: list[ChatRequest] = []
         self.sessions: list[Session] = []
         self._model = model
@@ -193,7 +193,7 @@ def test_bad_arguments_and_unknown_tool_are_invalid() -> None:
 
 def test_request_and_session_shape() -> None:
     router, selector = SpyRouter(), SpySelector()
-    record = _record(responses={"anthropic/claude-x": _response()})
+    record = _record(responses={"anthropic/claude-sonnet-4-5": _response()})
     pipeline = Pipeline("spy", router, selector, IdentityMinimizer())
     _run(pipeline, record)
     request = router.requests[0]
@@ -241,7 +241,11 @@ def test_search_callable_scored() -> None:
     result = _run(_pipeline(), _record(), search=search)
     assert result.recall_at_5 == 1.0
     assert seen == ["Search for ana@example.com"]
-    assert _run(_pipeline(), _record()).recall_at_5 is None
+    assert _run(_pipeline(), _record(), search=None).recall_at_5 is None
+
+
+def test_default_search_is_bm25() -> None:
+    assert _run(_pipeline(), _record()).recall_at_5 == 1.0
 
 
 def test_search_scored_even_when_unscorable() -> None:
@@ -262,14 +266,16 @@ def test_provider_for_injectable() -> None:
 @pytest.mark.parametrize(
     ("model", "provider"),
     [
-        ("claude-3", "anthropic"),
-        ("gpt-5", "openai"),
-        ("o3-mini", "openai"),
-        ("vertex/gemini", "vertex"),
+        ("anthropic/claude-sonnet-4-5", "anthropic"),
+        ("anthropic/claude-3-5-sonnet", "other"),
+        ("openai/gpt-5.4", "openai"),
+        ("openai/gpt-5", "other"),
+        ("claude-sonnet-4-5", "other"),
+        ("vertex/gemini", "other"),
         ("mystery", "other"),
     ],
 )
-def test_default_provider_for(model: str, provider: str) -> None:
+def test_default_provider_family_is_the_gateways(model: str, provider: str) -> None:
     selector = SpySelector()
     record = _record(responses={model: _response()})
     _run(Pipeline("p", FixedRouter(model), selector, IdentityMinimizer()), record)

@@ -67,21 +67,21 @@ minimizer:
 router:
   tiers: {simple: <model>, medium: <model>, complex: <model>, reasoning: <model>}
 plugins:                          # entry-point name or dotted path (pkg.mod:Attr)
-  router: passthrough
-  tool_selector: passthrough
-  minimizer: identity
+  router: tiered
+  tool_selector: provider
+  minimizer: policy
 ```
 
 Entry-point groups and registered names:
 
-| Group | No-op default (current) | Real implementation (registered, built by) |
+| Group | Default | No-op alternative |
 |---|---|---|
-| `switchboard.routers` | `passthrough` | `tiered` → `switchboard.router.tiered:TieredRouter` (D) |
-| `switchboard.tool_selectors` | `passthrough` | `provider` → `switchboard.tools.selector:ProviderToolSelector` (D) |
-| `switchboard.minimizers` | `identity` | `policy` → `switchboard.minimizer:PolicyMinimizer` (B) |
+| `switchboard.routers` | `tiered` → `switchboard.router.tiered:TieredRouter` | `passthrough` |
+| `switchboard.tool_selectors` | `provider` → `switchboard.tools.selector:ProviderToolSelector` | `passthrough` |
+| `switchboard.minimizers` | `policy` → `switchboard.minimizer:PolicyMinimizer` | `identity` |
 
-The `PluginsConfig` defaults stay on the no-op plug-ins until the real ones exist; they flip to
-`tiered` / `provider` / `policy` at integration.
+The `tiered` router needs `router.tiers`; `switchboard eval run` without them spreads the
+dataset's cheap-to-best model ladder over the tiers and says so on stderr.
 
 A plug-in is a factory (usually a class). If its signature has a `config` parameter it receives
 the loaded `SwitchboardConfig` as `config=`; otherwise it is called with no arguments.

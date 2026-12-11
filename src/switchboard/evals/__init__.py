@@ -9,7 +9,7 @@ from switchboard.evals.baselines import (
 from switchboard.evals.pipeline import (
     Pipeline,
     RecordResult,
-    default_provider_for,
+    bm25_tool_search,
     run_record,
     run_suite,
 )
@@ -48,9 +48,9 @@ __all__ = [
     "SensitiveSpan",
     "TargetStatus",
     "ToolSearch",
+    "bm25_tool_search",
     "build_baselines",
     "build_scorecard",
-    "default_provider_for",
     "load_dataset",
     "load_seed_dataset",
     "model_ladder",

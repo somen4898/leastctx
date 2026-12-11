@@ -87,7 +87,7 @@ def test_seed_suite_runs_with_defaults() -> None:
     assert card.targets == {
         "leakage_reduction>=0.80": "fail",
         "valid_rate>=0.98": "not exercised",
-        "tool_recall@5>=0.95": "not measured",
+        "tool_recall@5>=0.95": "fail",
     }
     assert card.candidate.leakage_reduction == 0.0
     assert {"no-bundle", "always-best"} <= set(card.same_as_candidate)

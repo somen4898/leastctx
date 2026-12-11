@@ -13,6 +13,7 @@ from switchboard.core.types import (
     MinimizerBlocked,
     Provider,
     Session,
+    ToolDef,
     ToolPlan,
     Trust,
 )
@@ -28,6 +29,8 @@ from switchboard.evals.scorers import (
     routed_ok,
     score_tools,
 )
+from switchboard.gateway.providers import search_family
+from switchboard.tools.bm25 import BM25Index
 
 
 @dataclass(frozen=True)
@@ -59,14 +62,9 @@ class RecordResult:
     overhead_ms: float
 
 
-def default_provider_for(model: str) -> Provider:
-    if "/" in model:
-        return model.split("/", 1)[0]
-    if model.startswith("claude"):
-        return "anthropic"
-    if model.startswith(("gpt", "o1", "o3", "o4")):
-        return "openai"
-    return "other"
+def bm25_tool_search(query: str, tools: Sequence[ToolDef]) -> list[str]:
+    """The default ToolSearch: the tools package's BM25 index, top 5."""
+    return BM25Index(tools).search(query, k=5)
 
 
 def _openai_tool(tool: dict[str, Any]) -> dict[str, Any]:
@@ -86,8 +84,8 @@ def run_record(
     *,
     client_model: str,
     trust_for: Callable[[str], Trust],
-    search: ToolSearch | None = None,
-    provider_for: Callable[[str], Provider] = default_provider_for,
+    search: ToolSearch | None = bm25_tool_search,
+    provider_for: Callable[[str], Provider] = search_family,
 ) -> RecordResult:
     session = Session(record.id, last_active=0.0)
     request = ChatRequest(
@@ -170,8 +168,8 @@ def run_suite(
     *,
     client_model: str,
     trust_for: Callable[[str], Trust],
-    search: ToolSearch | None = None,
-    provider_for: Callable[[str], Provider] = default_provider_for,
+    search: ToolSearch | None = bm25_tool_search,
+    provider_for: Callable[[str], Provider] = search_family,
 ) -> dict[str, list[RecordResult]]:
     names = [p.name for p in baselines]
     if candidate.name in names or len(set(names)) != len(names):

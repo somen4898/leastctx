@@ -22,7 +22,9 @@ def _write(tmp_path: Path, text: str) -> Path:
 def test_empty_file_gives_defaults(tmp_path: Path) -> None:
     cfg = load_config(_write(tmp_path, ""))
     assert cfg.tools == {}
-    assert cfg.plugins.router == "passthrough"
+    assert cfg.plugins.router == "tiered"
+    assert cfg.plugins.tool_selector == "provider"
+    assert cfg.plugins.minimizer == "policy"
 
 
 def test_full_config(tmp_path: Path) -> None:
