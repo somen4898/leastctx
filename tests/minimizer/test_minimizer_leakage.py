@@ -20,6 +20,7 @@ LEAK_LITERALS = ["415 555 1234", "alice@example.com"]
 EMAIL = "alice@example.com"
 CARD = "4111 1111 1111 1111"
 SSN = "123-45-6789"
+FULL_WIDTH_EMAIL = "".join(chr(ord(c) + 0xFEE0) for c in EMAIL)
 KEY = "sk-live-abcdef0123456789"
 
 
@@ -94,11 +95,11 @@ LEAKY: list[Entry] = [
     ("b5 dropped undeclared key", SEARCH, {"query": "x", EMAIL: {"k": 1}}, [EMAIL]),
     ("b5 undeclared value", SEARCH, {"query": "x", "debug": {"mail": EMAIL}}, [EMAIL]),
     ("a percent-encoded email", SEARCH, {"query": "reach alice%40example.com today"}, [EMAIL]),
-    ("a zero-width email", SEARCH, {"query": "reach ali​ce@example.com today"}, [EMAIL]),
+    ("a zero-width email", SEARCH, {"query": "reach ali\u200bce@example.com today"}, [EMAIL]),
     (
         "a full-width email",
         SEARCH,
-        {"query": "reach ａｌｉｃｅ＠ｅｘａｍｐｌｅ．ｃｏｍ today"},
+        {"query": f"reach {FULL_WIDTH_EMAIL} today"},
         [EMAIL],
     ),
     ("email in query", SEARCH, {"query": f"flights for {EMAIL}"}, [EMAIL]),
