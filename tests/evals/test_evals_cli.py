@@ -161,3 +161,20 @@ def test_eval_run_model_missing_from_responses(
     assert "'ghost' has no recorded responses" in capsys.readouterr().err
     best = _baseline(_card(out), "always-best")
     assert best["unscorable"] == best["records"]
+
+
+def test_eval_run_out_is_a_file_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    target = tmp_path / "afile"
+    target.write_text("x", encoding="utf-8")
+    assert main(["eval", "run", "--out", str(target)]) == 2
+    err = capsys.readouterr().err
+    assert "cannot write scorecard" in err
+    assert "Traceback" not in err
+
+
+def test_eval_run_unknown_client_model_warns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    assert main(["eval", "run", "--client-model", "ghost", "--out", str(out)]) == 0
+    assert "'ghost' has no recorded responses" in capsys.readouterr().err

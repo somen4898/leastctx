@@ -84,7 +84,8 @@ def run(args: argparse.Namespace) -> int:
     if not ladder:
         return _fail("dataset has no recorded responses and no router tiers are configured")
     recorded = {m for r in records for m in r.responses}
-    for model in ladder:
+    client_model: str = args.client_model or ladder[-1]
+    for model in dict.fromkeys([*ladder, client_model]):
         if model not in recorded:
             print(
                 f"switchboard eval: warning: model '{model}' has no recorded responses; "
@@ -95,7 +96,7 @@ def run(args: argparse.Namespace) -> int:
         candidate,
         build_baselines(ladder, seed=args.seed),
         records,
-        client_model=args.client_model or ladder[-1],
+        client_model=client_model,
         trust_for=config.trust_for,
         search=search,
     )
@@ -103,9 +104,12 @@ def run(args: argparse.Namespace) -> int:
     markdown = to_markdown(card)
 
     out: Path = args.out
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "scorecard.md").write_text(markdown, encoding="utf-8")
-    (out / "scorecard.json").write_text(to_json(card), encoding="utf-8")
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "scorecard.md").write_text(markdown, encoding="utf-8")
+        (out / "scorecard.json").write_text(to_json(card), encoding="utf-8")
+    except OSError as e:
+        return _fail(f"cannot write scorecard to {out}: {e}")
     print(markdown)
     for name in ("scorecard.md", "scorecard.json"):
         print(f"switchboard eval: wrote {(out / name).resolve()}", file=sys.stderr)
