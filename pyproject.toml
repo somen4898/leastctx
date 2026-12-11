@@ -4,6 +4,7 @@ version = "0.0.0"
 description = "Routing bundle: model routing, tool selection and tool-call minimization for AI agents."
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7",
