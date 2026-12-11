@@ -23,6 +23,7 @@ from switchboard.core.contracts._network import block_network
 from switchboard.evals.baselines import FixedRouter, build_baselines
 from switchboard.evals.pipeline import Pipeline, RecordResult, run_record, run_suite
 from switchboard.evals.records import EvalRecord
+from switchboard.evals.scorecard import build_scorecard
 
 WEB_SEARCH: dict[str, Any] = {
     "name": "web_search",
@@ -138,7 +139,12 @@ def test_identity_pipeline_counts_raw_leak() -> None:
     assert (result.leaks_raw, result.leaks) == (1, 1)
     assert (result.calls, result.valid_calls) == (1, 1)
     assert result.routed_ok is True
-    assert result.cost is not None
+    assert result.recorded is True
+    assert result.cost.total_cost == 0.001
+    assert result.changes == 0
+    assert result.plan == PassthroughToolSelector().plan(
+        _record().tools, "other", Session("r1", 0.0)
+    )
     assert result.sensitive is True
     assert result.overhead_ms >= 0
 
@@ -147,14 +153,31 @@ def test_minimizer_reduces_leak() -> None:
     result = _run(_pipeline(StripEmailMinimizer()), _record())
     assert (result.leaks_raw, result.leaks) == (1, 0)
     assert result.valid_calls == 0  # the required query was stripped
+    assert result.changes == 1
 
 
-def test_unscorable_when_model_not_recorded() -> None:
-    result = _run(_pipeline(router=FixedRouter("ghost")), _record())
-    assert result.routed_ok is None
-    assert result.cost is None
+def test_blocked_call_counts_as_a_change() -> None:
+    assert _run(_pipeline(BlockingMinimizer()), _record()).changes == 1
+
+
+def test_unrecorded_pick_is_charged_the_priciest_response() -> None:
+    responses = {
+        "cheap": _response(),
+        "pricey": {**_response(), "cost": {"total_cost": 0.5}},
+    }
+    result = _run(_pipeline(router=FixedRouter("ghost")), _record(responses=responses))
+    assert result.routed_ok is False
+    assert result.recorded is False
+    assert result.cost.total_cost == 0.5
+    assert result.synthetic is False
     assert result.calls == 0
     assert result.tools.visible_tool_tokens > 0
+
+
+def test_recorded_but_unacceptable_model() -> None:
+    record = _record(responses={"cheap": _response(), "other": _response()})
+    result = _run(_pipeline(router=FixedRouter("other")), record)
+    assert (result.routed_ok, result.recorded) == (False, True)
 
 
 def test_bad_arguments_and_unknown_tool_are_invalid() -> None:
@@ -225,7 +248,7 @@ def test_search_scored_even_when_unscorable() -> None:
     result = _run(
         _pipeline(router=FixedRouter("ghost")), _record(), search=lambda q, t: ["web_search"]
     )
-    assert result.routed_ok is None
+    assert result.routed_ok is False
     assert result.recall_at_5 == 1.0
 
 
@@ -282,3 +305,52 @@ def test_other_minimizer_errors_propagate() -> None:
 
     with pytest.raises(RuntimeError):
         _run(_pipeline(Boom()), _record())
+
+
+def test_run_suite_rejects_candidate_named_like_a_baseline() -> None:
+    candidate = Pipeline(
+        "no-bundle", FixedRouter("cheap"), PassthroughToolSelector(), IdentityMinimizer()
+    )
+    with pytest.raises(ValueError, match="no-bundle"):
+        run_suite(
+            candidate,
+            build_baselines(["cheap", "best"]),
+            [_record()],
+            client_model="cheap",
+            trust_for=_trust,
+        )
+
+
+def test_run_suite_rejects_repeated_baseline_names() -> None:
+    baselines = build_baselines(["cheap", "best"])
+    with pytest.raises(ValueError, match="no-bundle"):
+        run_suite(
+            _pipeline(),
+            [*baselines, baselines[0]],
+            [_record()],
+            client_model="cheap",
+            trust_for=_trust,
+        )
+
+
+def test_routing_to_a_model_without_tool_calls_is_not_measured() -> None:
+    record = _record(
+        acceptable_models=["cheap", "quiet"],
+        responses={
+            "cheap": _response([_call("web_search", json.dumps({"query": EMAIL}))]),
+            "quiet": _response(),
+        },
+    )
+    candidate = Pipeline(
+        "candidate", FixedRouter("quiet"), PassthroughToolSelector(), IdentityMinimizer()
+    )
+    results = run_suite(
+        candidate,
+        build_baselines(["cheap", "quiet"]),
+        [record],
+        client_model="cheap",
+        trust_for=_trust,
+    )
+    card = build_scorecard(results)
+    assert card.candidate.leakage_reduction is None
+    assert card.targets["leakage_reduction>=0.80"] == "not measured"

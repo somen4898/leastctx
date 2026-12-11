@@ -26,6 +26,7 @@ from switchboard.evals.records import (
 from switchboard.evals.scorecard import (
     PipelineSummary,
     Scorecard,
+    TargetStatus,
     build_scorecard,
     summarize,
     to_json,
@@ -45,6 +46,7 @@ __all__ = [
     "Scorecard",
     "SeededRandomRouter",
     "SensitiveSpan",
+    "TargetStatus",
     "ToolSearch",
     "build_baselines",
     "build_scorecard",

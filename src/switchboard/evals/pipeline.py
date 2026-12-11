@@ -13,6 +13,7 @@ from switchboard.core.types import (
     MinimizerBlocked,
     Provider,
     Session,
+    ToolPlan,
     Trust,
 )
 from switchboard.evals.records import Cost, EvalRecord
@@ -42,14 +43,17 @@ class RecordResult:
     record_id: str
     model: str
     sensitive: bool
-    routed_ok: bool | None
+    routed_ok: bool
+    recorded: bool
+    plan: ToolPlan
     tools: ToolScores
     recall_at_5: float | None
-    cost: Cost | None
+    cost: Cost
     synthetic: bool
     calls: int
     valid_calls: int
     blocked: int
+    changes: int
     leaks_raw: int
     leaks: int
     overhead_ms: float
@@ -100,7 +104,7 @@ def run_record(
     overhead = time.perf_counter() - start
 
     response = recorded(record, choice.model)
-    calls = valid_calls = blocked = leaks_raw = leaks = 0
+    calls = valid_calls = blocked = changes = leaks_raw = leaks = 0
     if response is not None:
         spans = record.sensitive_spans
         by_name = record.tool_by_name
@@ -115,14 +119,16 @@ def run_record(
             leaks_raw += count_leaks(call.args, call.name, spans)
             start = time.perf_counter()
             try:
-                minimized, _ = pipeline.minimizer.minimize(
+                minimized, made = pipeline.minimizer.minimize(
                     tool_def, call.args, trust_for(call.name)
                 )
             except MinimizerBlocked:
                 overhead += time.perf_counter() - start
                 blocked += 1
+                changes += 1
                 continue
             overhead += time.perf_counter() - start
+            changes += sum(1 for c in made if c.action != "keep")
             leaks += count_leaks(minimized, call.name, spans)
             if call_valid(tool_def, call.args, minimized, spans):
                 valid_calls += 1
@@ -132,18 +138,25 @@ def run_record(
         recall = recall_at_k(
             search(last_user_text(record.messages), record.tools), record.expected_tools
         )
+    if response is not None:
+        cost = response.cost
+    else:
+        cost = max(record.responses.values(), key=lambda r: r.cost.total_cost).cost
     return RecordResult(
         record_id=record.id,
         model=choice.model,
         sensitive=bool(record.sensitive_spans),
-        routed_ok=routed_ok(choice.model, record) if response is not None else None,
+        routed_ok=routed_ok(choice.model, record),
+        recorded=response is not None,
+        plan=plan,
         tools=score_tools(plan, record),
         recall_at_5=recall,
-        cost=response.cost if response is not None else None,
+        cost=cost,
         synthetic=response is not None and response.source == "synthetic",
         calls=calls,
         valid_calls=valid_calls,
         blocked=blocked,
+        changes=changes,
         leaks_raw=leaks_raw,
         leaks=leaks,
         overhead_ms=overhead * 1000.0,
@@ -160,6 +173,11 @@ def run_suite(
     search: ToolSearch | None = None,
     provider_for: Callable[[str], Provider] = default_provider_for,
 ) -> dict[str, list[RecordResult]]:
+    names = [p.name for p in baselines]
+    if candidate.name in names or len(set(names)) != len(names):
+        raise ValueError(
+            f"pipeline names must be unique; got candidate '{candidate.name}' and baselines {names}"
+        )
     return {
         pipeline.name: [
             run_record(

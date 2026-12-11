@@ -84,8 +84,6 @@ def run(args: argparse.Namespace) -> int:
         ladder = model_ladder(config, records)
     except ValueError as e:
         return _fail(str(e))
-    if not ladder:
-        return _fail("dataset has no recorded responses and no router tiers are configured")
     recorded = {m for r in records for m in r.responses}
     client_model: str = args.client_model or ladder[-1]
     for model in dict.fromkeys([*ladder, client_model]):

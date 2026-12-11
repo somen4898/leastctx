@@ -135,7 +135,7 @@ def test_eval_run_tool_search_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     out = tmp_path / "out"
     args = ["eval", "run", "--tool-search", "sb_test_search:search", "--out", str(out)]
     assert main(args) == 0
-    assert isinstance(_card(out)["candidate"]["recall_at_5"], float)
+    assert isinstance(_card(out)["search_recall_at_5"], float)
 
 
 def test_eval_run_bad_tool_search_exit_2(capsys: pytest.CaptureFixture[str]) -> None:
