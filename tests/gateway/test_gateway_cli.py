@@ -221,6 +221,16 @@ def test_fallback_selector_warns(
     gateway_cmd.run(_args("--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")), exec_fn=fake)
     assert len(fake.calls) == 1
     assert capsys.readouterr().err == (
-        "switchboard gateway: warning: the fallback tool selector needs an MCP proxy that "
-        "serves search_tools and call_tool; the gateway does not execute them\n"
+        "switchboard gateway: warning: the fallback tool selector is experimental and needs an "
+        "MCP proxy that serves search_tools and call_tool; the gateway does not execute them\n"
     )
+
+
+def test_help_names_tool_selector_options(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["gateway", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "plugins.tool_selector" in out
+    assert "provider" in out
+    assert "switchboard.tools.selector:FallbackToolSelector" in out
+    assert "experimental" in out

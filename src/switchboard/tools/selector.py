@@ -50,7 +50,13 @@ class ProviderToolSelector:
 
 
 class FallbackToolSelector:
-    """Like ProviderToolSelector, but large tool sets on other providers get search_tools."""
+    """Experimental. Lexical BM25 search_tools/call_tool fallback; recall@5 is 0.43 on the frozen
+    fixture against the 0.95 design target, and the comparison against LiteLLM's deferred_tools
+    emulate mode has not been run. Opt-in only; the gateway does not execute
+    search_tools/call_tool.
+
+    Like ProviderToolSelector, but large tool sets on other providers get search_tools.
+    """
 
     def __init__(self, config: SwitchboardConfig | None = None) -> None:
         self.config = config

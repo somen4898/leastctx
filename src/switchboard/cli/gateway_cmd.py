@@ -24,14 +24,21 @@ from switchboard.gateway.env import CONFIG_ENV, TRACE_ENV
 from switchboard.tools.selector import FallbackToolSelector
 
 FALLBACK_WARNING = (
-    "switchboard gateway: warning: the fallback tool selector needs an MCP proxy that serves "
-    "search_tools and call_tool; the gateway does not execute them"
+    "switchboard gateway: warning: the fallback tool selector is experimental and needs an MCP "
+    "proxy that serves search_tools and call_tool; the gateway does not execute them"
 )
 GENERATED_NAME = ".switchboard-litellm.yaml"
 
 
 def register(sub: argparse._SubParsersAction[Any]) -> None:
-    p = sub.add_parser("gateway", help="run the model gateway")
+    p = sub.add_parser(
+        "gateway",
+        help="run the model gateway",
+        description="Run the model gateway: validate switchboard.yaml, write the LiteLLM config "
+        "and start the proxy.",
+        epilog="plugins.tool_selector options: 'provider' (default: native tool search, or "
+        "passthrough) and the experimental 'switchboard.tools.selector:FallbackToolSelector'.",
+    )
     p.add_argument("--config", default="switchboard.yaml")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=4000)

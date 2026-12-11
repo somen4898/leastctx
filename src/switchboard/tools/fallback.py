@@ -1,3 +1,9 @@
+"""Experimental. Lexical BM25 search_tools/call_tool fallback; recall@5 is 0.43 on the frozen
+fixture against the 0.95 design target, and the comparison against LiteLLM's deferred_tools
+emulate mode has not been run. Opt-in only; the gateway does not execute
+search_tools/call_tool.
+"""
+
 from collections.abc import Mapping, Sequence
 from typing import Any
 
