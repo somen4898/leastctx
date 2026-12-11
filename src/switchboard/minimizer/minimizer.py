@@ -70,12 +70,17 @@ class PolicyMinimizer:
             raise MinimizerBlocked("", _TOO_DEEP) from None
         return out, run.changes
 
+    def _salt_bytes(self) -> bytes:
+        if self._salt is None:
+            self._salt = load_salt()
+        return self._salt
+
     def _record(
         self, run: _Run, path: str, data_type: str, action: Action, detector: str, raw: str
     ) -> None:
-        if self._salt is None:
-            self._salt = load_salt()
-        run.changes.append(Change(path, data_type, action, detector, value_hash(raw, self._salt)))
+        run.changes.append(
+            Change(path, data_type, action, detector, value_hash(raw, self._salt_bytes()))
+        )
 
     def _object(
         self, obj: Mapping[str, Any], resolved: Mapping[str, Any], path: str, run: _Run, depth: int
@@ -86,22 +91,21 @@ class PolicyMinimizer:
         props = resolved.get("properties")
         out: dict[str, Any] = {}
         for key, val in obj.items():
-            child = f"{path}/{_escape(str(key))}"
             declared, sub = object_keys(resolved, key)
-            if not (isinstance(props, Mapping) and key in props):
+            named = isinstance(props, Mapping) and key in props
+            # Only declared property names are schema text; any other key stays out of paths.
+            child = f"{path}/{_escape(key)}" if named else path
+            if not named:
                 found = detect(str(key))
-                if found:
-                    # A key that is itself sensitive never reaches a path or message.
-                    child = path
-                    if declared and self._key_dropped(found, str(key), path, run):
-                        if key in required:
-                            raise MinimizerBlocked(path, _REMOVE_REASON)
-                        continue
+                if found and declared and self._key_dropped(found, str(key), path, run):
+                    if key in required:
+                        raise MinimizerBlocked(path, _REMOVE_REASON)
+                    continue
             if not declared:
                 raw = json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
-                self._record(run, child, "undeclared", "remove", "schema", raw)
+                token = value_hash(key, self._salt_bytes())[:12]
+                self._record(run, child, "undeclared", "remove", f"schema:key#{token}", raw)
                 continue
-            named = isinstance(props, Mapping) and key in props
             result = self._value(key if named else None, val, sub, child, run, depth)
             if result is _REMOVED:
                 if key in required:

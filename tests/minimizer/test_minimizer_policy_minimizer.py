@@ -78,7 +78,8 @@ def test_third_party_unsure_removes() -> None:
 def test_undeclared_arg_dropped_and_audited() -> None:
     out, ch = make().minimize(WEB_SEARCH, {"query": "x", "debug": {"token": "abc"}}, "internal")
     assert "debug" not in out
-    assert ch == [Change("/debug", "undeclared", "remove", "schema", ch[0].value_hash)]
+    token = value_hash("debug", SALT)[:12]
+    assert ch == [Change("", "undeclared", "remove", f"schema:key#{token}", ch[0].value_hash)]
     assert ch[0].value_hash == value_hash('{"token": "abc"}', SALT)
 
 
@@ -102,8 +103,8 @@ def test_nested_objects_and_arrays() -> None:
     out, ch = make().minimize(t, args, "third_party")
     assert out == {"filters": {"q": "a"}, "people": [{"email": "a@b.co"}, {"email": "c@d.co"}]}
     assert [(c.field_path, c.data_type) for c in ch] == [
-        ("/filters/extra", "undeclared"),
-        ("/people/0/x", "undeclared"),
+        ("/filters", "undeclared"),
+        ("/people/0", "undeclared"),
     ]
     assert args["people"] == [{"email": "a@b.co", "x": 1}, {"email": "c@d.co"}]
 
@@ -229,7 +230,7 @@ def test_pointer_escaping_unicode_and_slash() -> None:
     t = tool({}, additionalProperties=True)
     args = {"a/b": "x@y.co", "x~y": "x@y.co", "名前": "x@y.co"}
     out, ch = make().minimize(t, args, "third_party")
-    assert [c.field_path for c in ch] == ["/a~1b", "/x~0y", "/名前"]
+    assert [c.field_path for c in ch] == ["", "", ""]
     assert set(out) == set(args)
 
 
@@ -694,3 +695,50 @@ def test_very_deep_dropped_value_is_blocked_not_a_recursion_error() -> None:
     t = tool({}, additionalProperties=False)
     with pytest.raises(MinimizerBlocked):
         make().minimize(t, {"junk": _nest(5000, "x", key=None)}, "third_party")
+
+
+def test_dropped_undeclared_key_is_audited_at_parent_with_hashed_key_token() -> None:
+    t = tool({"filters": {"type": "object", "properties": {}, "additionalProperties": False}})
+    out, ch = make().minimize(t, {"filters": {"ana@example.com": {"k": 1}}, "top": 2}, "partner")
+    assert out == {"filters": {}}
+    assert ch == [
+        Change(
+            "/filters",
+            "undeclared",
+            "remove",
+            f"schema:key#{value_hash('ana@example.com', SALT)[:12]}",
+            value_hash('{"k": 1}', SALT),
+        ),
+        Change(
+            "",
+            "undeclared",
+            "remove",
+            f"schema:key#{value_hash('top', SALT)[:12]}",
+            value_hash("2", SALT),
+        ),
+    ]
+
+
+def test_key_text_never_reaches_path_or_detector_and_tokens_are_stable() -> None:
+    t = tool(
+        {
+            "meta": {"type": "object", "additionalProperties": {"type": "string"}},
+            "strict": {"type": "object", "properties": {}, "additionalProperties": False},
+        }
+    )
+    args = {"meta": {"x/y": "v"}, "strict": {"ana@example.com": "v"}}
+    runs = [make().minimize(t, args, "third_party") for _ in range(2)]
+    for out, ch in runs:
+        assert out == {"meta": {"x/y": "v"}, "strict": {}}
+        for c in ch:
+            assert "x/y" not in c.field_path + c.detector
+            assert "ana" not in c.field_path + c.detector
+            assert c.field_path in ("/meta", "/strict")
+    assert runs[0][1] == runs[1][1]
+    assert runs[0][1][0].detector.startswith("schema:key#")
+
+
+def test_deep_block_path_hides_open_keys() -> None:
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(_OPEN, _nest(65, "x", key="key-name"), "third_party")
+    assert e.value.field_path == ""
