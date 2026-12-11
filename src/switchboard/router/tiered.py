@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from switchboard.config.schema import SwitchboardConfig
 from switchboard.core.types import ChatRequest, ModelChoice, Session, Tier
 from switchboard.router.classify import Classifier, litellm_heuristic_classifier
 
 TIER_ORDER: tuple[Tier, ...] = ("simple", "medium", "complex", "reasoning")
 DOWN_SWITCH_MIN_GAP = 2
+
+
+def _ends_in_tool_result(request: ChatRequest) -> bool:
+    """The last message is a tool message or carries a tool_result block: never a new turn."""
+    messages = request.messages
+    if not messages:
+        return False
+    last = messages[-1]
+    if last.get("role") == "tool":
+        return True
+    content = last.get("content")
+    return (
+        last.get("role") == "user"
+        and isinstance(content, list)
+        and any(isinstance(b, Mapping) and b.get("type") == "tool_result" for b in content)
+    )
 
 
 class TieredRouter:
@@ -31,7 +49,7 @@ class TieredRouter:
 
     def pick(self, request: ChatRequest, session: Session) -> ModelChoice:
         pin = session.pin
-        if pin is not None and not request.is_new_user_turn:
+        if pin is not None and (_ends_in_tool_result(request) or not request.is_new_user_turn):
             return pin
         tier, model = self._resolve(self._classifier()(request))
         if pin is None:

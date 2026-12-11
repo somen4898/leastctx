@@ -219,3 +219,48 @@ def test_system_text_includes_top_level_system() -> None:
         },
     )
     assert system_text(blocks) == "one\ntwo\nmsg"
+
+
+def _counting_stub(tier: Tier) -> tuple[Classifier, list[int]]:
+    calls: list[int] = []
+
+    def classify(request: ChatRequest) -> Tier:
+        calls.append(1)
+        return tier
+
+    return classify, calls
+
+
+def test_tool_result_with_text_blocks_keeps_pin_without_classifying() -> None:
+    pin = _pin("m-s", "simple")
+    request = ChatRequest(
+        "s",
+        {
+            "messages": [
+                {"role": "user", "content": "q"},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "tool_result", "content": "x"},
+                        {"type": "text", "text": "<system-reminder>be careful</system-reminder>"},
+                    ],
+                },
+            ]
+        },
+    )
+    classify, calls = _counting_stub("reasoning")
+    router = TieredRouter(_config(FOUR_MODELS), classify=classify)
+    assert router.pick(request, _session(pin)) is pin
+    assert calls == []
+
+
+def test_tool_role_last_message_keeps_pin_without_classifying() -> None:
+    pin = _pin("m-s", "simple")
+    request = ChatRequest(
+        "s",
+        {"messages": [{"role": "user", "content": "q"}, {"role": "tool", "content": "t"}]},
+    )
+    classify, calls = _counting_stub("reasoning")
+    router = TieredRouter(_config(FOUR_MODELS), classify=classify)
+    assert router.pick(request, _session(pin)) is pin
+    assert calls == []
