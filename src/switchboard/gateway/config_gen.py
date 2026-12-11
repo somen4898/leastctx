@@ -20,7 +20,8 @@ _RESPONSES = "openai/responses/"
 def _deployment(model: str) -> dict[str, Any]:
     if "/" not in model:
         raise ValueError(
-            f"router.tiers: model '{model}' needs a provider prefix, e.g. anthropic/claude-sonnet-4-5"
+            f"router.tiers: model '{model}' needs a provider prefix, "
+            "e.g. anthropic/claude-sonnet-4-5"
         )
     family = search_family(model)
     litellm_model = model
