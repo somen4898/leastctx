@@ -50,15 +50,15 @@ class ChatRequest:
     def is_new_user_turn(self) -> bool:
         """True when the last message is new user input (the only point a model may change).
 
-        A user-role message made only of ``tool_result`` blocks (Anthropic shape) or a
-        tool-role message is a tool-chain step, not a new user turn.
+        A tool-role message, or a user-role message containing any ``tool_result`` block
+        (Anthropic shape, even mixed with text), is a tool-chain step, not a new user turn.
         """
         msgs = self.messages
         if not msgs or msgs[-1].get("role") != "user":
             return False
         content = msgs[-1].get("content")
         if isinstance(content, list):
-            return not all(
+            return not any(
                 isinstance(b, Mapping) and b.get("type") == "tool_result" for b in content
             )
         return True
