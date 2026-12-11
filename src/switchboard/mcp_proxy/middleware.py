@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
@@ -40,8 +41,10 @@ class MinimizingMiddleware(Middleware):
         self._sink = sink
         self._server = server
         self._schemas: dict[str, ToolDef] = {}
+        self._generation = 0
 
     def clear_schemas(self) -> None:
+        self._generation += 1
         self._schemas.clear()
 
     async def on_list_tools(
@@ -49,8 +52,10 @@ class MinimizingMiddleware(Middleware):
         context: MiddlewareContext[mt.ListToolsRequest],
         call_next: CallNext[mt.ListToolsRequest, Sequence[Tool]],
     ) -> Sequence[Tool]:
+        generation = self._generation
         tools = await call_next(context)
-        self._schemas = {t.name: _tool_def(t) for t in tools}
+        if generation == self._generation:
+            self._schemas = {t.name: _tool_def(t) for t in tools}
         return tools
 
     async def on_call_tool(
@@ -60,17 +65,20 @@ class MinimizingMiddleware(Middleware):
     ) -> ToolResult:
         ctx = context.fastmcp_context
         if ctx is None:
-            return await call_next(context)
+            raise ToolError("switchboard: no request context")
         name = context.message.name
         tool_def = self._schemas.get(name)
         if tool_def is None:
             # A fresh upstream listing: the proxy's own tool lookup serves a cached
             # listing that is not invalidated by tools/list_changed.
+            generation = self._generation
             tools = await ctx.fastmcp.list_tools(run_middleware=False)
-            self._schemas = {t.name: _tool_def(t) for t in tools}
-            tool_def = self._schemas.get(name)
+            fresh = {t.name: _tool_def(t) for t in tools}
+            if generation == self._generation:
+                self._schemas = fresh
+            tool_def = fresh.get(name)
             if tool_def is None:
-                return await call_next(context)
+                raise ToolError(f"Unknown tool: {name!r}")
 
         try:
             session_id = ctx.session_id
@@ -120,4 +128,7 @@ class MinimizingMiddleware(Middleware):
             )
 
     def _emit(self, session_id: str, stage: str, payload: dict[str, Any]) -> None:
-        self._sink.emit(TraceEvent.now(session_id, stage, payload))
+        try:
+            self._sink.emit(TraceEvent.now(session_id, stage, payload))
+        except Exception as e:
+            print(f"switchboard: trace write failed ({type(e).__name__})", file=sys.stderr)

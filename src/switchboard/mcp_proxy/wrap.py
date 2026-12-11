@@ -14,6 +14,7 @@ from typing import Any
 
 from switchboard.mcp_proxy.upstreams import (
     UpstreamConfigError,
+    parse_mcp_config,
     read_mcp_config,
     unsupported_reason,
 )
@@ -50,6 +51,8 @@ def _atomic_write(path: Path, data: bytes, mode: int) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
@@ -84,17 +87,32 @@ def _sidecar_bytes(servers: Mapping[str, Any], original_text: str, wrapped_sha: 
     )
 
 
-def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = None) -> WrapReport:
+_LAUNCH_KEYS = frozenset(
+    {"command", "args", "env", "url", "headers", "type", "transport", "cwd", "auth", "oauth"}
+)
+
+
+def wrap_config(
+    path: Path,
+    *,
+    command: str,
+    switchboard_config: Path | None = None,
+    include_remote: bool = False,
+) -> WrapReport:
     path = path.resolve()
-    raw = path.read_bytes()
-    config = read_mcp_config(path)
+    try:
+        raw = path.read_bytes()
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UpstreamConfigError(f"{path}: cannot read: {type(exc).__name__}") from exc
+    config = parse_mcp_config(text, path)
     sidecar = sidecar_path(path)
     resumed = sidecar.exists()
     if resumed:
         saved, _, _ = _read_sidecar(sidecar)
         original_text = ""
     else:
-        saved, original_text = {}, raw.decode("utf-8")
+        saved, original_text = {}, text
     saved = dict(saved)
 
     wrapped: list[str] = []
@@ -108,11 +126,16 @@ def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = N
             already.append(name)
         elif (reason := unsupported_reason(entry)) is not None:
             skipped.append((name, reason))
+        elif "${" in json.dumps(entry):
+            skipped.append((name, "uses ${VAR} placeholders the proxy cannot expand"))
+        elif "url" in entry and not include_remote:
+            skipped.append((name, "remote server; may need login (use --include-remote)"))
         else:
             args = ["proxy", "mcp", str(sidecar.resolve()), "--server", name]
             if switchboard_config is not None:
                 args += ["--config", str(switchboard_config.resolve())]
             new_entry: dict[str, Any] = {"command": command, "args": args}
+            new_entry |= {k: v for k, v in entry.items() if k not in _LAUNCH_KEYS}
             if "type" in entry:
                 new_entry["type"] = "stdio"
             saved[name] = entry
@@ -128,6 +151,16 @@ def wrap_config(path: Path, *, command: str, switchboard_config: Path | None = N
         )
         _atomic_write(path, config_bytes, _file_mode(path))
     return WrapReport(tuple(wrapped), tuple(already), tuple(skipped))
+
+
+def _sidecar_matches_original(saved: Mapping[str, Any], original_text: str) -> bool:
+    try:
+        original = json.loads(original_text)["mcpServers"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return isinstance(original, dict) and all(
+        n in original and original[n] == entry for n, entry in saved.items()
+    )
 
 
 def unwrap_config(path: Path) -> tuple[str, ...]:
@@ -149,8 +182,14 @@ def unwrap_config(path: Path) -> tuple[str, ...]:
     restored = tuple(
         n for n, e in servers.items() if n in saved and isinstance(e, dict) and is_wrapped(e)
     )
+    if not restored:
+        return ()
     mode = _file_mode(path)
-    if wrapped_sha and _sha256(path.read_bytes()) == wrapped_sha:
+    if (
+        wrapped_sha
+        and _sha256(path.read_bytes()) == wrapped_sha
+        and _sidecar_matches_original(saved, original_text)
+    ):
         _atomic_write(path, original_text.encode("utf-8"), mode)
         sidecar.unlink()
         return restored

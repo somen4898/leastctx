@@ -20,7 +20,7 @@ from mcp_proxy_fakes import (
 from switchboard.config import SwitchboardConfig, ToolConfig
 from switchboard.core import Minimizer, value_hash
 from switchboard.core.contracts._network import block_network
-from switchboard.mcp_proxy.middleware import BLOCKED_STAGE, TOOL_CALL_STAGE
+from switchboard.mcp_proxy.middleware import BLOCKED_STAGE, TOOL_CALL_STAGE, MinimizingMiddleware
 from switchboard.mcp_proxy.server import build_proxy
 
 pytestmark = pytest.mark.anyio
@@ -247,3 +247,63 @@ async def test_list_changed_clears_schema_cache() -> None:
         await c.call_tool("mutate", {})
         await c.call_tool("echo", {"text": "hi"})
     assert "tag" in rec.schemas[-1]["properties"]
+
+
+class _RaisingSink:
+    def emit(self, event: object) -> None:
+        raise OSError("disk full ana@example.com")
+
+
+async def test_trace_write_failure_does_not_break_call(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake, _ = make_fake_server()
+    proxy = build_proxy(
+        fake,
+        server="fake",
+        minimizer=SchemaRecordingMinimizer(),
+        config=SwitchboardConfig(),
+        sink=_RaisingSink(),
+    )
+    async with fastmcp.Client(proxy) as c:
+        result = await c.call_tool("echo", {"text": "hi"})
+        assert result.data["text"] == "hi"
+        with pytest.raises(ToolError, match="upstream exploded"):
+            await c.call_tool("fail", {"x": "y"})
+    err = capsys.readouterr().err
+    assert "switchboard: trace write failed (OSError)" in err
+    assert "ana@example.com" not in err
+
+
+async def test_stale_listing_not_cached_after_clear() -> None:
+    proxy, _, _ = _proxy(SchemaRecordingMinimizer())
+    middleware = proxy.middleware[-1]
+    assert isinstance(middleware, MinimizingMiddleware)
+    tool = await proxy.get_tool("echo")
+    assert tool is not None
+
+    async def call_next(_ctx: object) -> list[object]:
+        middleware.clear_schemas()
+        return [tool]
+
+    await middleware.on_list_tools(None, call_next)  # type: ignore[arg-type]
+    assert middleware._schemas == {}
+
+
+async def test_missing_request_context_fails_closed() -> None:
+    proxy, sink, state = _proxy(SchemaRecordingMinimizer())
+    middleware = proxy.middleware[-1]
+    forwarded = False
+
+    async def call_next(_ctx: object) -> None:
+        nonlocal forwarded
+        forwarded = True
+
+    class _Ctx:
+        fastmcp_context = None
+
+    with pytest.raises(ToolError, match="no request context"):
+        await middleware.on_call_tool(_Ctx(), call_next)  # type: ignore[arg-type]
+    assert not forwarded
+    assert sink.events == []
+    assert state.echo_calls == 0

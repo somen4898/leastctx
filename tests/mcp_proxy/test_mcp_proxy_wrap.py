@@ -41,11 +41,11 @@ def _load(p: Path) -> dict[str, Any]:
 def test_wrap_rewrites_supported_entries(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     cfg.chmod(0o640)
-    report = wrap_config(cfg, command="switchboard")
+    report = wrap_config(cfg, command="switchboard", include_remote=True)
     sidecar = sidecar_path(cfg)
     assert sidecar.name == "mcp.json.switchboard.json"
     assert report.wrapped == ("fs", "web")
-    assert report.skipped == (("cloud", "needs OAuth"),)
+    assert report.skipped == (("cloud", "needs auth"),)
     data = _load(cfg)
     assert list(data) == ["other", "mcpServers"]
     servers = data["mcpServers"]
@@ -73,9 +73,9 @@ def test_wrap_passes_switchboard_config(tmp_path: Path) -> None:
 
 def test_wrap_is_idempotent(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     before = (cfg.read_bytes(), sidecar_path(cfg).read_bytes())
-    report = wrap_config(cfg, command="switchboard")
+    report = wrap_config(cfg, command="switchboard", include_remote=True)
     assert report.wrapped == ()
     assert report.already == ("fs", "web")
     assert (cfg.read_bytes(), sidecar_path(cfg).read_bytes()) == before
@@ -83,7 +83,7 @@ def test_wrap_is_idempotent(tmp_path: Path) -> None:
 
 def test_unwrap_restores_byte_for_byte(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     assert unwrap_config(cfg) == ("fs", "web")
     assert cfg.read_text() == ORIG_TEXT
     assert not sidecar_path(cfg).exists()
@@ -91,7 +91,7 @@ def test_unwrap_restores_byte_for_byte(tmp_path: Path) -> None:
 
 def test_unwrap_keeps_later_edits(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     data = _load(cfg)
     data["mcpServers"]["new"] = {"command": "n"}
     data["other"] = 2
@@ -107,11 +107,11 @@ def test_unwrap_keeps_later_edits(tmp_path: Path) -> None:
 
 def test_rewrap_wraps_new_server_only(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     data = _load(cfg)
     data["mcpServers"]["new"] = {"command": "n"}
     cfg.write_text(json.dumps(data))
-    report = wrap_config(cfg, command="switchboard")
+    report = wrap_config(cfg, command="switchboard", include_remote=True)
     assert report.wrapped == ("new",)
     assert report.already == ("fs", "web")
     sidecar = _load(sidecar_path(cfg))
@@ -127,7 +127,7 @@ def test_unwrap_without_wrap_is_noop(tmp_path: Path) -> None:
 
 def test_unwrap_missing_sidecar_raises(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     sidecar_path(cfg).unlink()
     before = cfg.read_bytes()
     with pytest.raises(UpstreamConfigError):
@@ -137,7 +137,7 @@ def test_unwrap_missing_sidecar_raises(tmp_path: Path) -> None:
 
 def test_unwrap_malformed_sidecar_raises_untouched(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     side = sidecar_path(cfg)
     side.write_text(json.dumps({"mcpServers": {}, "switchboard": {"original_text": 1}}))
     before = (cfg.read_bytes(), side.read_bytes())
@@ -150,14 +150,14 @@ def test_unwrap_malformed_sidecar_raises_untouched(tmp_path: Path) -> None:
 def test_wrap_rejects_bad_file_untouched(tmp_path: Path, text: str) -> None:
     cfg = _cfg(tmp_path, text)
     with pytest.raises(UpstreamConfigError):
-        wrap_config(cfg, command="switchboard")
+        wrap_config(cfg, command="switchboard", include_remote=True)
     assert cfg.read_text() == text
     assert not sidecar_path(cfg).exists()
 
 
 def test_sidecar_feeds_load_upstream(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     entry = load_upstream(sidecar_path(cfg), "fs")["mcpServers"]["fs"]
     assert entry["command"] == "npx"
     assert entry["args"] == ["fs"]
@@ -165,12 +165,12 @@ def test_sidecar_feeds_load_upstream(tmp_path: Path) -> None:
 
 def test_unwrap_after_edit_and_rewrap_keeps_edits(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     data = _load(cfg)
     data["mcpServers"]["new"] = {"command": "n"}
     data["other"] = 2
     cfg.write_text(json.dumps(data))
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     assert unwrap_config(cfg) == ("fs", "web", "new")
     result = _load(cfg)
     assert result["mcpServers"]["new"] == {"command": "n"}
@@ -181,7 +181,7 @@ def test_unwrap_after_edit_and_rewrap_keeps_edits(tmp_path: Path) -> None:
 
 def test_second_unwrap_after_partial_is_noop(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
-    wrap_config(cfg, command="switchboard")
+    wrap_config(cfg, command="switchboard", include_remote=True)
     data = _load(cfg)
     del data["mcpServers"]["fs"]
     cfg.write_text(json.dumps(data))
@@ -199,10 +199,72 @@ def test_wrap_follows_symlink(tmp_path: Path) -> None:
     target.write_text(ORIG_TEXT)
     link = tmp_path / "mcp.json"
     link.symlink_to(target)
-    wrap_config(link, command="switchboard")
+    wrap_config(link, command="switchboard", include_remote=True)
     assert link.is_symlink()
     assert is_wrapped(_load(target)["mcpServers"]["fs"])
     assert sidecar_path(target).exists()
     unwrap_config(link)
     assert link.is_symlink()
     assert target.read_text() == ORIG_TEXT
+
+
+def test_wrap_skips_remote_by_default(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    report = wrap_config(cfg, command="switchboard")
+    assert report.wrapped == ("fs",)
+    assert (
+        "web",
+        "remote server; may need login (use --include-remote)",
+    ) in report.skipped
+    assert _load(cfg)["mcpServers"]["web"] == WEB
+
+
+def test_wrap_skips_placeholder_entries(tmp_path: Path) -> None:
+    text = json.dumps(
+        {
+            "mcpServers": {
+                "a": {"command": "x", "env": {"T": "${TOKEN}"}},
+                "b": {"command": "y"},
+            }
+        }
+    )
+    cfg = _cfg(tmp_path, text)
+    report = wrap_config(cfg, command="switchboard")
+    assert report.wrapped == ("b",)
+    assert report.skipped == (("a", "uses ${VAR} placeholders the proxy cannot expand"),)
+    assert _load(cfg)["mcpServers"]["a"] == {"command": "x", "env": {"T": "${TOKEN}"}}
+
+
+def test_wrap_keeps_non_launch_keys(tmp_path: Path) -> None:
+    entry = {"command": "x", "disabled": True, "autoApprove": ["a"], "cwd": "/tmp"}
+    cfg = _cfg(tmp_path, json.dumps({"mcpServers": {"s": entry}}))
+    wrap_config(cfg, command="switchboard")
+    wrapped = _load(cfg)["mcpServers"]["s"]
+    assert wrapped["disabled"] is True
+    assert wrapped["autoApprove"] == ["a"]
+    assert "cwd" not in wrapped
+    assert _load(sidecar_path(cfg))["mcpServers"]["s"] == entry
+
+
+def test_unwrap_honours_sidecar_edits(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    wrap_config(cfg, command="switchboard", include_remote=True)
+    side = sidecar_path(cfg)
+    data = _load(side)
+    data["mcpServers"]["fs"]["env"]["K"] = "changed"
+    side.write_text(json.dumps(data))
+    assert unwrap_config(cfg) == ("fs", "web")
+    assert _load(cfg)["mcpServers"]["fs"]["env"] == {"K": "changed"}
+
+
+def test_unwrap_with_nothing_to_restore_leaves_config_alone(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    wrap_config(cfg, command="switchboard", include_remote=True)
+    data = _load(cfg)
+    del data["mcpServers"]["fs"]
+    del data["mcpServers"]["web"]
+    text = json.dumps(data, indent=4)
+    cfg.write_text(text)
+    assert unwrap_config(cfg) == ()
+    assert cfg.read_text() == text
+    assert sidecar_path(cfg).exists()

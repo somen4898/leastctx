@@ -26,10 +26,18 @@ def register(sub: argparse._SubParsersAction[Any]) -> None:
     mcp.set_defaults(func=run_mcp)
 
 
+def _is_mcp_module(name: str | None) -> bool:
+    return name is not None and (
+        name in ("fastmcp", "mcp", "mcp_types") or name.startswith(("fastmcp.", "mcp."))
+    )
+
+
 def run_mcp(args: argparse.Namespace) -> int:
     try:
         from switchboard.mcp_proxy.server import build_proxy
-    except ImportError:
+    except ModuleNotFoundError as exc:
+        if not _is_mcp_module(exc.name):
+            raise
         print(
             "switchboard proxy mcp needs the 'mcp' extra: pip install 'switchboard[mcp]'",
             file=sys.stderr,
@@ -43,6 +51,6 @@ def run_mcp(args: argparse.Namespace) -> int:
         proxy = build_proxy(target, server=args.server, minimizer=minimizer, config=cfg, sink=sink)
         proxy.run(transport="stdio", show_banner=False)
     except (UpstreamConfigError, PluginError, ValidationError, yaml.YAMLError, OSError) as exc:
-        print(f"switchboard proxy mcp: {exc}", file=sys.stderr)
+        print(f"switchboard proxy mcp: {'; '.join(str(exc).splitlines())}", file=sys.stderr)
         return 2
     return 0

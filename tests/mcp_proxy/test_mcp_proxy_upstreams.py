@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastmcp.mcp_config import MCPConfig
 
 from switchboard.mcp_proxy.upstreams import (
     UpstreamConfigError,
@@ -58,17 +59,42 @@ def test_inputs_not_mutated(tmp_path: Path) -> None:
     assert config["mcpServers"]["s"]["env"] == {"A": "1"}
 
 
-def test_http_entry_passes_unchanged(tmp_path: Path) -> None:
+def test_http_entry_type_becomes_transport(tmp_path: Path) -> None:
     entry = {"type": "http", "url": "http://127.0.0.1:9/mcp", "headers": {"X": "y"}}
     p = _write(tmp_path, {"h": entry})
-    assert load_upstream(p, "h") == {"mcpServers": {"h": entry}}
+    assert load_upstream(p, "h") == {
+        "mcpServers": {
+            "h": {"transport": "http", "url": "http://127.0.0.1:9/mcp", "headers": {"X": "y"}}
+        }
+    }
+
+
+def test_sse_type_accepted_by_fastmcp_config(tmp_path: Path) -> None:
+    p = _write(tmp_path, {"s": {"type": "sse", "url": "http://127.0.0.1:9/sse"}})
+    target = load_upstream(p, "s")
+    assert target["mcpServers"]["s"]["transport"] == "sse"
+    assert "type" not in target["mcpServers"]["s"]
+    server = MCPConfig.from_dict(target).mcpServers["s"]
+    assert server.transport == "sse"
+
+
+def test_explicit_transport_is_kept(tmp_path: Path) -> None:
+    entry = {"type": "http", "transport": "sse", "url": "http://127.0.0.1:9/sse"}
+    p = _write(tmp_path, {"s": entry})
+    assert load_upstream(p, "s")["mcpServers"]["s"] == entry
+
+
+def test_non_object_env_raises(tmp_path: Path) -> None:
+    p = _write(tmp_path, {"s": {"command": "x", "env": ["A=1"]}})
+    with pytest.raises(UpstreamConfigError, match="env"):
+        load_upstream(p, "s")
 
 
 @pytest.mark.parametrize(
     ("entry", "reason"),
     [
-        ({"url": "u", "auth": "oauth"}, "OAuth"),
-        ({"url": "u", "oauth": {}}, "OAuth"),
+        ({"url": "u", "auth": "oauth"}, "needs auth"),
+        ({"url": "u", "oauth": {}}, "needs auth"),
         ({"foo": 1}, "neither"),
     ],
 )
