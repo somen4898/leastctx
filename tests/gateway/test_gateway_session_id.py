@@ -33,3 +33,21 @@ def test_derived_stable_across_turns() -> None:
 def test_derived_differs_between_conversations() -> None:
     assert session_id_for(_body("hello"), {}) != session_id_for(_body("goodbye"), {})
     assert session_id_for({"messages": []}, {}).startswith("d-")
+
+
+def _parts(*, cache: bool) -> dict[str, Any]:
+    part: dict[str, Any] = {"type": "text", "text": "hello"}
+    if cache:
+        part["cache_control"] = {"type": "ephemeral"}
+    return {"messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": [part]}]}
+
+
+def test_derived_ignores_cache_control_moves() -> None:
+    assert session_id_for(_parts(cache=False), {}) == session_id_for(_parts(cache=True), {})
+    assert session_id_for(_parts(cache=False), {}) != session_id_for(_body("other"), {})
+
+
+def test_derived_no_user_and_non_dict_messages() -> None:
+    body = {"messages": [{"role": "system", "content": "s"}, "junk", None]}
+    assert session_id_for(body, {}).startswith("d-")
+    assert session_id_for(body, {}) == session_id_for({"messages": [body["messages"][0]]}, {})

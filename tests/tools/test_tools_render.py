@@ -92,3 +92,12 @@ def test_render_is_pure_and_identical() -> None:
     assert after[: len(before)] == before
     assert len(after) == len(before) + 1
     assert tool_name(after[-1]) == "new"
+
+
+def test_fallback_render_isolated_from_constants() -> None:
+    plan = ToolPlan("fallback", ("search_tools", "call_tool"), ())
+    first = render_tools(plan, DEFS, "other")
+    original = json.dumps(first)
+    first[0]["function"]["parameters"]["properties"]["query"]["type"] = "mutated"
+    first[1]["function"]["parameters"]["required"].append("x")
+    assert json.dumps(render_tools(plan, DEFS, "other")) == original

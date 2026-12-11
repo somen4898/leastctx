@@ -17,8 +17,20 @@ def session_id_for(body: Mapping[str, Any], headers: Mapping[str, str]) -> str:
     if isinstance(metadata, Mapping) and metadata.get("session_id"):
         return str(metadata["session_id"])
 
-    messages = body.get("messages") or []
-    system_contents = [m.get("content") for m in messages if m.get("role") == "system"]
-    first_user = next((m.get("content") for m in messages if m.get("role") == "user"), None)
+    messages = [m for m in body.get("messages") or [] if isinstance(m, Mapping)]
+    system_contents = [_normalise(m.get("content")) for m in messages if m.get("role") == "system"]
+    first_user = next(
+        (_normalise(m.get("content")) for m in messages if m.get("role") == "user"), None
+    )
     payload = json.dumps([system_contents, first_user], sort_keys=True)
     return "d-" + hashlib.sha256(payload.encode()).hexdigest()[:32]
+
+
+def _normalise(content: Any) -> Any:
+    """Keep only type/text of content parts so moving cache_control doesn't change the id."""
+    if not isinstance(content, list):
+        return content
+    return [
+        {"type": p.get("type"), "text": p.get("text")} if isinstance(p, Mapping) else p
+        for p in content
+    ]

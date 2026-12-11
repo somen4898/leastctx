@@ -42,7 +42,11 @@ def render_tools(
         for n in plan.always_loaded
         if n in by_name and n not in _SYNTHETIC
     ]
-    return [*real, tooldef_to_openai(SEARCH_TOOLS_DEF), tooldef_to_openai(CALL_TOOL_DEF)]
+    return [
+        *real,
+        copy.deepcopy(tooldef_to_openai(SEARCH_TOOLS_DEF)),
+        copy.deepcopy(tooldef_to_openai(CALL_TOOL_DEF)),
+    ]
 
 
 def _deferred(tool: Mapping[str, Any]) -> dict[str, Any]:
