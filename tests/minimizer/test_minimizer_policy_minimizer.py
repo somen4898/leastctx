@@ -694,7 +694,7 @@ def test_very_deep_list_is_blocked_not_a_recursion_error() -> None:
 def test_very_deep_dropped_value_is_blocked_not_a_recursion_error() -> None:
     t = tool({}, additionalProperties=False)
     with pytest.raises(MinimizerBlocked):
-        make().minimize(t, {"junk": _nest(5000, "x", key=None)}, "third_party")
+        make().minimize(t, {"junk": _nest(100_000, "x", key=None)}, "third_party")
 
 
 def test_dropped_undeclared_key_is_audited_at_parent_with_hashed_key_token() -> None:
