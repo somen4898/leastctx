@@ -1,0 +1,856 @@
+[
+  {
+    "name": "send_email",
+    "description": "Send an email message to one or more recipients.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "Recipient email address"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject line"
+        },
+        "body": {
+          "type": "string",
+          "description": "Plain text message body"
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ]
+    }
+  },
+  {
+    "name": "draft_email",
+    "description": "Save an email as a draft without sending it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "Intended recipient address"
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject line"
+        },
+        "body": {
+          "type": "string",
+          "description": "Draft body text"
+        }
+      },
+      "required": [
+        "to"
+      ]
+    }
+  },
+  {
+    "name": "send_sms",
+    "description": "Send a text message to a phone number.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "phone_number": {
+          "type": "string",
+          "description": "Destination phone number in E.164 format"
+        },
+        "message": {
+          "type": "string",
+          "description": "Text content, up to 160 characters"
+        }
+      },
+      "required": [
+        "phone_number",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "search_inbox",
+    "description": "Find messages in the mailbox matching a query.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words to look for in sender, subject or body"
+        },
+        "max_results": {
+          "type": "integer",
+          "description": "Maximum messages to return"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "reply_to_thread",
+    "description": "Post a reply on an existing conversation thread.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "description": "Identifier of the thread"
+        },
+        "body": {
+          "type": "string",
+          "description": "Reply text"
+        }
+      },
+      "required": [
+        "thread_id",
+        "body"
+      ]
+    }
+  },
+  {
+    "name": "list_events",
+    "description": "Return the events on a calendar between two dates.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "description": "First day to include, ISO 8601"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Last day to include, ISO 8601"
+        }
+      },
+      "required": [
+        "start_date"
+      ]
+    }
+  },
+  {
+    "name": "create_event",
+    "description": "Add a new entry to the calendar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Event title"
+        },
+        "start_time": {
+          "type": "string",
+          "description": "Start timestamp, ISO 8601"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "description": "Length of the event"
+        },
+        "attendees": {
+          "type": "array",
+          "description": "Email addresses of invitees"
+        }
+      },
+      "required": [
+        "title",
+        "start_time"
+      ]
+    }
+  },
+  {
+    "name": "cancel_event",
+    "description": "Remove a scheduled event and notify attendees.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "description": "Identifier of the event to remove"
+        }
+      },
+      "required": [
+        "event_id"
+      ]
+    }
+  },
+  {
+    "name": "find_free_slots",
+    "description": "Suggest open time windows shared by several people.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "description": "Email addresses of the people to schedule"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "description": "Required length of the slot"
+        }
+      },
+      "required": [
+        "participants"
+      ]
+    }
+  },
+  {
+    "name": "set_reminder",
+    "description": "Schedule a notification to fire at a future time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "What to be reminded about"
+        },
+        "remind_at": {
+          "type": "string",
+          "description": "When to notify, ISO 8601"
+        }
+      },
+      "required": [
+        "text",
+        "remind_at"
+      ]
+    }
+  },
+  {
+    "name": "read_file",
+    "description": "Return the text contents of a file on disk.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the file to open"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "write_file",
+    "description": "Create a file or overwrite an existing one with new content.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Destination path"
+        },
+        "content": {
+          "type": "string",
+          "description": "Text to store"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ]
+    }
+  },
+  {
+    "name": "list_directory",
+    "description": "Show the entries inside a folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Folder to inspect"
+        },
+        "recursive": {
+          "type": "boolean",
+          "description": "Include nested folders"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "delete_file",
+    "description": "Permanently remove a file from disk.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the file to remove"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "move_file",
+    "description": "Relocate or rename a file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Current path"
+        },
+        "destination": {
+          "type": "string",
+          "description": "New path"
+        }
+      },
+      "required": [
+        "source",
+        "destination"
+      ]
+    }
+  },
+  {
+    "name": "search_files",
+    "description": "Locate files whose contents or names match a pattern.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "Text or glob to match"
+        },
+        "directory": {
+          "type": "string",
+          "description": "Where to start looking"
+        }
+      },
+      "required": [
+        "pattern"
+      ]
+    }
+  },
+  {
+    "name": "upload_to_storage",
+    "description": "Copy a local file into the shared cloud drive.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "local_path": {
+          "type": "string",
+          "description": "File to upload"
+        },
+        "folder": {
+          "type": "string",
+          "description": "Target folder in the drive"
+        }
+      },
+      "required": [
+        "local_path"
+      ]
+    }
+  },
+  {
+    "name": "create_contact",
+    "description": "Add a new person to the customer database.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Full name"
+        },
+        "email": {
+          "type": "string",
+          "description": "Contact email address"
+        },
+        "company": {
+          "type": "string",
+          "description": "Employer name"
+        }
+      },
+      "required": [
+        "name",
+        "email"
+      ]
+    }
+  },
+  {
+    "name": "find_contact",
+    "description": "Look up a person in the customer database.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Name or email fragment"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "update_contact",
+    "description": "Change stored details for an existing person.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "contact_id": {
+          "type": "string",
+          "description": "Identifier of the person"
+        },
+        "fields": {
+          "type": "object",
+          "description": "Attributes to overwrite"
+        }
+      },
+      "required": [
+        "contact_id",
+        "fields"
+      ]
+    }
+  },
+  {
+    "name": "create_deal",
+    "description": "Open a new sales opportunity.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Deal name"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Expected value"
+        },
+        "contact_id": {
+          "type": "string",
+          "description": "Primary contact"
+        }
+      },
+      "required": [
+        "title",
+        "amount"
+      ]
+    }
+  },
+  {
+    "name": "update_deal_stage",
+    "description": "Move a sales opportunity to a different pipeline stage.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "deal_id": {
+          "type": "string",
+          "description": "Opportunity identifier"
+        },
+        "stage": {
+          "type": "string",
+          "description": "New stage name"
+        }
+      },
+      "required": [
+        "deal_id",
+        "stage"
+      ]
+    }
+  },
+  {
+    "name": "log_call_note",
+    "description": "Record notes from a conversation with a customer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "contact_id": {
+          "type": "string",
+          "description": "Person spoken with"
+        },
+        "note": {
+          "type": "string",
+          "description": "What was discussed"
+        }
+      },
+      "required": [
+        "contact_id",
+        "note"
+      ]
+    }
+  },
+  {
+    "name": "list_deals",
+    "description": "Show open opportunities, optionally filtered by owner.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Sales rep to filter by"
+        },
+        "stage": {
+          "type": "string",
+          "description": "Pipeline stage to filter by"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "create_invoice",
+    "description": "Generate a bill for a customer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_id": {
+          "type": "string",
+          "description": "Customer to bill"
+        },
+        "line_items": {
+          "type": "array",
+          "description": "Items with description and price"
+        },
+        "due_date": {
+          "type": "string",
+          "description": "Payment deadline"
+        }
+      },
+      "required": [
+        "customer_id",
+        "line_items"
+      ]
+    }
+  },
+  {
+    "name": "get_invoice",
+    "description": "Fetch a single invoice and its payment status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoice_id": {
+          "type": "string",
+          "description": "Invoice number"
+        }
+      },
+      "required": [
+        "invoice_id"
+      ]
+    }
+  },
+  {
+    "name": "list_invoices",
+    "description": "List bills issued, with optional status filter.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "paid, open or overdue"
+        },
+        "customer_id": {
+          "type": "string",
+          "description": "Restrict to one customer"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "refund_payment",
+    "description": "Return money to a customer for a previous charge.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "charge_id": {
+          "type": "string",
+          "description": "Original charge"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount to give back; defaults to full"
+        }
+      },
+      "required": [
+        "charge_id"
+      ]
+    }
+  },
+  {
+    "name": "charge_card",
+    "description": "Take a one-off payment from a stored credit card.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_id": {
+          "type": "string",
+          "description": "Customer whose card is used"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount in dollars"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Three-letter currency code"
+        }
+      },
+      "required": [
+        "customer_id",
+        "amount"
+      ]
+    }
+  },
+  {
+    "name": "get_subscription",
+    "description": "Show the current plan and renewal date for a customer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "customer_id": {
+          "type": "string",
+          "description": "Customer identifier"
+        }
+      },
+      "required": [
+        "customer_id"
+      ]
+    }
+  },
+  {
+    "name": "cancel_subscription",
+    "description": "Stop a recurring plan at the end of the billing period.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subscription_id": {
+          "type": "string",
+          "description": "Plan to stop"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the customer is leaving"
+        }
+      },
+      "required": [
+        "subscription_id"
+      ]
+    }
+  },
+  {
+    "name": "get_current_weather",
+    "description": "Report present conditions at a location.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "City name"
+        },
+        "units": {
+          "type": "string",
+          "description": "metric or imperial"
+        }
+      },
+      "required": [
+        "city"
+      ]
+    }
+  },
+  {
+    "name": "get_weather_forecast",
+    "description": "Predict conditions for the coming days at a location.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "City name"
+        },
+        "days": {
+          "type": "integer",
+          "description": "Number of days ahead, 1 to 14"
+        }
+      },
+      "required": [
+        "city"
+      ]
+    }
+  },
+  {
+    "name": "get_air_quality",
+    "description": "Return pollution readings for a location.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "City name"
+        }
+      },
+      "required": [
+        "city"
+      ]
+    }
+  },
+  {
+    "name": "web_search",
+    "description": "Query the public internet and return ranked result links.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search terms"
+        },
+        "num_results": {
+          "type": "integer",
+          "description": "How many links to return"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "fetch_url",
+    "description": "Download a web page and return its readable text.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Address of the page"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "search_news",
+    "description": "Find recent news articles about a topic.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "description": "Subject to look up"
+        },
+        "since": {
+          "type": "string",
+          "description": "Earliest publication date"
+        }
+      },
+      "required": [
+        "topic"
+      ]
+    }
+  },
+  {
+    "name": "translate_text",
+    "description": "Convert text from one language into another.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Text to convert"
+        },
+        "target_language": {
+          "type": "string",
+          "description": "Language code to produce"
+        }
+      },
+      "required": [
+        "text",
+        "target_language"
+      ]
+    }
+  },
+  {
+    "name": "summarize_document",
+    "description": "Produce a short digest of a long document.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "document_id": {
+          "type": "string",
+          "description": "Document to condense"
+        },
+        "max_words": {
+          "type": "integer",
+          "description": "Length cap for the digest"
+        }
+      },
+      "required": [
+        "document_id"
+      ]
+    }
+  },
+  {
+    "name": "convert_currency",
+    "description": "Turn an amount in one currency into another at today's rate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "description": "Value to convert"
+        },
+        "from_currency": {
+          "type": "string",
+          "description": "Source currency code"
+        },
+        "to_currency": {
+          "type": "string",
+          "description": "Target currency code"
+        }
+      },
+      "required": [
+        "amount",
+        "from_currency",
+        "to_currency"
+      ]
+    }
+  },
+  {
+    "name": "create_task",
+    "description": "Add an item to the to-do list.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "What needs doing"
+        },
+        "due_date": {
+          "type": "string",
+          "description": "Deadline, ISO 8601"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    }
+  },
+  {
+    "name": "complete_task",
+    "description": "Mark a to-do item as finished.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "string",
+          "description": "Item to close"
+        }
+      },
+      "required": [
+        "task_id"
+      ]
+    }
+  }
+]

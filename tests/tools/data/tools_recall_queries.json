@@ -1,0 +1,150 @@
+[
+  {
+    "query": "write a message to my boss saying I'll be late",
+    "expected_tool": "send_email"
+  },
+  {
+    "query": "save a note-to-self message so I can finish it tomorrow",
+    "expected_tool": "draft_email"
+  },
+  {
+    "query": "ping Dana's mobile that the delivery arrived",
+    "expected_tool": "send_sms"
+  },
+  {
+    "query": "did anyone write to me about the contract?",
+    "expected_tool": "search_inbox"
+  },
+  {
+    "query": "what's on my schedule next Tuesday",
+    "expected_tool": "list_events"
+  },
+  {
+    "query": "book a meeting with the design team at 3pm",
+    "expected_tool": "create_event"
+  },
+  {
+    "query": "when can Priya and Marcus both meet for half an hour",
+    "expected_tool": "find_free_slots"
+  },
+  {
+    "query": "call off tomorrow's standup",
+    "expected_tool": "cancel_event"
+  },
+  {
+    "query": "nudge me at 5pm to submit the report",
+    "expected_tool": "set_reminder"
+  },
+  {
+    "query": "show me what's inside config.yaml",
+    "expected_tool": "read_file"
+  },
+  {
+    "query": "save these results into a new text document",
+    "expected_tool": "write_file"
+  },
+  {
+    "query": "what is in the downloads folder",
+    "expected_tool": "list_directory"
+  },
+  {
+    "query": "get rid of the old backup archive",
+    "expected_tool": "delete_file"
+  },
+  {
+    "query": "rename report_draft.txt to report_final.txt",
+    "expected_tool": "move_file"
+  },
+  {
+    "query": "which documents mention the word 'indemnity'",
+    "expected_tool": "search_files"
+  },
+  {
+    "query": "put this spreadsheet on the team drive",
+    "expected_tool": "upload_to_storage"
+  },
+  {
+    "query": "register a new lead named Alex from Acme",
+    "expected_tool": "create_contact"
+  },
+  {
+    "query": "pull up the record for Maria Gomez",
+    "expected_tool": "find_contact"
+  },
+  {
+    "query": "advance the Globex opportunity to negotiation",
+    "expected_tool": "update_deal_stage"
+  },
+  {
+    "query": "jot down that the client wants a discount",
+    "expected_tool": "log_call_note"
+  },
+  {
+    "query": "bill Initech for 40 hours of consulting",
+    "expected_tool": "create_invoice"
+  },
+  {
+    "query": "which customers still owe us money",
+    "expected_tool": "list_invoices"
+  },
+  {
+    "query": "give the customer their money back for order 1182",
+    "expected_tool": "refund_payment"
+  },
+  {
+    "query": "bill the saved Visa for 49 dollars",
+    "expected_tool": "charge_card"
+  },
+  {
+    "query": "end the customer's monthly membership",
+    "expected_tool": "cancel_subscription"
+  },
+  {
+    "query": "will I need an umbrella in Seattle tomorrow",
+    "expected_tool": "get_current_weather"
+  },
+  {
+    "query": "how hot will it be in Madrid over the weekend",
+    "expected_tool": "get_weather_forecast"
+  },
+  {
+    "query": "is the smog bad in Delhi today",
+    "expected_tool": "get_air_quality"
+  },
+  {
+    "query": "look up the latest info about quantum chips online",
+    "expected_tool": "web_search"
+  },
+  {
+    "query": "open this link and give me what it says",
+    "expected_tool": "fetch_url"
+  },
+  {
+    "query": "what happened in the headlines about the election",
+    "expected_tool": "search_news"
+  },
+  {
+    "query": "say this sentence in Japanese",
+    "expected_tool": "translate_text"
+  },
+  {
+    "query": "give me the gist of this 80-page PDF",
+    "expected_tool": "summarize_document"
+  },
+  {
+    "query": "how many euros is 300 dollars",
+    "expected_tool": "convert_currency"
+  },
+  {
+    "query": "remember to buy milk, add it to my list",
+    "expected_tool": "create_task"
+  },
+  {
+    "query": "tick off the laundry item",
+    "expected_tool": "complete_task"
+  },
+  {
+    "query": "respond to the discussion with Ana about pricing",
+    "expected_tool": "reply_to_thread"
+  }
+]
