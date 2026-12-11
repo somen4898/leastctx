@@ -61,11 +61,7 @@ def test_synthetic_defs_stable() -> None:
     assert fallback.CALL_TOOL_DEF["inputSchema"]["required"] == ["name", "arguments"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="lexical BM25 recall@5 is 0.43 on the frozen fixture; 0.95 needs semantic matching",
-)
-def test_recall_at_5() -> None:
+def _recall_at_5() -> float:
     queries = json.loads((DATA / "tools_recall_queries.json").read_text())
     assert len(queries) >= 20
     toolset = FallbackToolset(_tools())
@@ -73,4 +69,16 @@ def test_recall_at_5() -> None:
         any(t["name"] == q["expected_tool"] for t in toolset.search(q["query"], limit=5))
         for q in queries
     )
-    assert hits / len(queries) >= 0.95
+    return hits / len(queries)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="lexical BM25 recall@5 is 0.43 on the frozen fixture; 0.95 needs semantic matching",
+)
+def test_recall_at_5() -> None:
+    assert _recall_at_5() >= 0.95
+
+
+def test_recall_at_5_regression_floor() -> None:
+    assert _recall_at_5() >= 0.40
