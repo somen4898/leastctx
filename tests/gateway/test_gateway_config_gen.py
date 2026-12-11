@@ -149,7 +149,32 @@ def test_message_logging_off_and_hook_registered() -> None:
         "request_correlation_in_logs": True,
     }
     assert HOOK_PATH == "leastctx.gateway.entry.hook"
-    assert GATEWAY_ENV == {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+    assert GATEWAY_ENV == {
+        "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+        "LITELLM_LOCAL_BLOG_POSTS": "True",
+        "LITELLM_TELEMETRY_DISABLED": "True",
+    }
+
+
+def test_gateway_env_turns_off_litellm_telemetry_and_blog_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from litellm.litellm_core_utils.get_blog_posts import GetBlogPosts
+    from litellm.proxy.telemetry.settings import TelemetrySettings, env_policy
+
+    for name, value in GATEWAY_ENV.items():
+        monkeypatch.setenv(name, value)
+
+    assert env_policy(TelemetrySettings()).locked_off
+
+    def no_network(*args: Any, **kwargs: Any) -> str:
+        raise AssertionError("blog posts fetched over the network")
+
+    monkeypatch.setattr(GetBlogPosts, "fetch_rss_feed", staticmethod(no_network))
+    monkeypatch.setattr(GetBlogPosts, "_cached_posts", None)
+    assert GetBlogPosts.get_blog_posts("https://example.invalid/rss") == (
+        GetBlogPosts.load_local_blog_posts()
+    )
 
 
 def test_empty_tiers_raises() -> None:

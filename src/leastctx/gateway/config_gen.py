@@ -12,7 +12,12 @@ from leastctx.gateway.providers import API_KEY_ENV, deferred_tools_mode, search_
 from leastctx.router.tiered import TIER_ORDER
 
 HOOK_PATH = "leastctx.gateway.entry.hook"
-GATEWAY_ENV = {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}
+# Keep the LiteLLM process from calling home: bundled price map and blog posts, telemetry vetoed.
+GATEWAY_ENV = {
+    "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+    "LITELLM_LOCAL_BLOG_POSTS": "True",
+    "LITELLM_TELEMETRY_DISABLED": "True",
+}
 
 _RESPONSES = "openai/responses/"
 
