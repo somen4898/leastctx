@@ -42,7 +42,6 @@ class SpikeHook(CustomLogger):
     def __init__(self) -> None:
         super().__init__()
         self.seen: list[dict[str, Any]] = []
-        self.logged: list[dict[str, Any]] = []
 
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: str
@@ -65,13 +64,22 @@ class SpikeHook(CustomLogger):
                 tool = copy.deepcopy(tool)
                 if i >= visible:
                     tool["defer_loading"] = True
-                    tool.pop("cache_control", None)
+                    if os.environ.get("SPIKE_KEEP_CACHE_CONTROL") != "1":
+                        tool.pop("cache_control", None)
                 out.append(tool)
             search = SEARCH_TOOLS.get(os.environ.get("SPIKE_SEARCH", ""))
             if search is not None:
                 out.append(dict(search))
             data["tools"] = out
         return data
+
+
+class Recorder(CustomLogger):
+    """Separate logger: records the standard logging payload of each successful call."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.logged: list[dict[str, Any]] = []
 
     async def async_log_success_event(
         self, kwargs: dict[str, Any], response_obj: Any, start_time: Any, end_time: Any
@@ -80,6 +88,7 @@ class SpikeHook(CustomLogger):
 
 
 hook = SpikeHook()
+recorder = Recorder()
 
 
 def dump(obj: Any) -> str:
