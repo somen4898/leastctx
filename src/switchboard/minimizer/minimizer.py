@@ -31,6 +31,8 @@ _FIXED_VALUE_KEYWORDS = ("format", "pattern", "enum", "const")
 _CONSTANT_KEYWORDS = ("enum", "const")
 _MAX_INT_BITS = 84  # about 25 digits: nothing sensitive is longer, and str() of huge ints raises
 _REMOVE_REASON = "required field would be removed"
+_MAX_DEPTH = 64
+_TOO_DEEP = "nesting too deep"
 
 
 def _escape(key: str) -> str:
@@ -62,7 +64,10 @@ class PolicyMinimizer:
     ) -> tuple[dict[str, Any], list[Change]]:
         root: Mapping[str, Any] = tool_def.get("inputSchema") or {}
         run = _Run(root, trust)
-        out = self._object(args, resolve(root, root, args), "", run)
+        try:
+            out = self._object(args, resolve(root, root, args), "", run, 1)
+        except RecursionError:
+            raise MinimizerBlocked("", _TOO_DEEP) from None
         return out, run.changes
 
     def _record(
@@ -73,8 +78,10 @@ class PolicyMinimizer:
         run.changes.append(Change(path, data_type, action, detector, value_hash(raw, self._salt)))
 
     def _object(
-        self, obj: Mapping[str, Any], resolved: Mapping[str, Any], path: str, run: _Run
+        self, obj: Mapping[str, Any], resolved: Mapping[str, Any], path: str, run: _Run, depth: int
     ) -> dict[str, Any]:
+        if depth > _MAX_DEPTH:
+            raise MinimizerBlocked(path, _TOO_DEEP)
         required = required_keys(resolved)
         props = resolved.get("properties")
         out: dict[str, Any] = {}
@@ -95,7 +102,7 @@ class PolicyMinimizer:
                 self._record(run, child, "undeclared", "remove", "schema", raw)
                 continue
             named = isinstance(props, Mapping) and key in props
-            result = self._value(key if named else None, val, sub, child, run)
+            result = self._value(key if named else None, val, sub, child, run, depth)
             if result is _REMOVED:
                 if key in required:
                     raise MinimizerBlocked(child, _REMOVE_REASON)
@@ -114,8 +121,16 @@ class PolicyMinimizer:
         return dropped
 
     def _array(
-        self, name: str | None, items: list[Any], resolved: Mapping[str, Any], path: str, run: _Run
+        self,
+        name: str | None,
+        items: list[Any],
+        resolved: Mapping[str, Any],
+        path: str,
+        run: _Run,
+        depth: int,
     ) -> list[Any]:
+        if depth > _MAX_DEPTH:
+            raise MinimizerBlocked(path, _TOO_DEEP)
         out: list[Any] = []
         seen: dict[str, str] = {}
         unique = resolved.get("uniqueItems") is True
@@ -123,7 +138,7 @@ class PolicyMinimizer:
         for i, item in enumerate(items):
             child = f"{path}/{i}"
             mark = len(run.changes)
-            result = self._value(name, item, item_schema(resolved, i), child, run)
+            result = self._value(name, item, item_schema(resolved, i), child, run, depth)
             if result is not _REMOVED and unique:
                 canonical = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
                 own = run.changes[mark:][-1].data_type if len(run.changes) > mark else None
@@ -144,13 +159,13 @@ class PolicyMinimizer:
         return out
 
     def _value(
-        self, name: str | None, val: Any, sub: Mapping[str, Any], path: str, run: _Run
+        self, name: str | None, val: Any, sub: Mapping[str, Any], path: str, run: _Run, depth: int
     ) -> Any:
         resolved = resolve(sub, run.root, val)
         if isinstance(val, dict):
-            return self._object(val, resolved, path, run)
+            return self._object(val, resolved, path, run, depth + 1)
         if isinstance(val, (list, tuple)):
-            return self._array(name, list(val), resolved, path, run)
+            return self._array(name, list(val), resolved, path, run, depth + 1)
         # Only keys declared under `properties` have a name worth trusting.
         info = (
             FieldInfo("free_text", None, "type") if name is None else classify_field(name, resolved)

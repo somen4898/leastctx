@@ -658,3 +658,39 @@ def test_array_items_under_an_open_key_inherit_the_free_text_status() -> None:
     t = tool({"metadata": {"type": "object"}})
     out, _ = make().minimize(t, {"metadata": {"to": [LEAK]}}, "third_party")
     assert not _leaks(out)
+
+
+def _nest(levels: int, leaf: Any, key: str | None = "a") -> Any:
+    """``levels`` containers deep, the outermost being the args object (key set) or a list."""
+    value = leaf
+    for _ in range(levels):
+        value = {key: value} if key is not None else [value]
+    return value
+
+
+_OPEN = {"name": "t", "inputSchema": {"type": "object"}}
+
+
+def test_nesting_beyond_64_levels_is_blocked() -> None:
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(_OPEN, _nest(65, "x"), "third_party")
+    assert e.value.reason == "nesting too deep"
+
+
+def test_nesting_of_64_levels_passes() -> None:
+    args = _nest(64, "x")
+    out, _ = make().minimize(_OPEN, args, "third_party")
+    assert out == args
+
+
+def test_very_deep_list_is_blocked_not_a_recursion_error() -> None:
+    args = {"a": _nest(5000, "x", key=None)}
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(_OPEN, args, "third_party")
+    assert e.value.reason == "nesting too deep"
+
+
+def test_very_deep_dropped_value_is_blocked_not_a_recursion_error() -> None:
+    t = tool({}, additionalProperties=False)
+    with pytest.raises(MinimizerBlocked):
+        make().minimize(t, {"junk": _nest(5000, "x", key=None)}, "third_party")
