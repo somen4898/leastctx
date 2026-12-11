@@ -293,3 +293,18 @@ def test_hidden_tools_warning_logged_once(
     assert len(records) == 1
     assert records[0].levelno == logging.WARNING
     assert "new session" in records[0].getMessage()
+
+
+def test_non_function_tool_mid_session_keeps_stored_plan(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, sink = simple_hook
+    first = hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    late = [*_tools(25), {"type": "custom", "name": "apply_patch"}]
+    second = hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    assert json.dumps(second["tools"]) == json.dumps(first["tools"])
+    assert [e.payload for e in sink.of("gateway.tools.unplanned")] == [
+        {"family": "anthropic", "names": ["apply_patch"], "appended": True}
+    ]
+    hook.prepare(_tool_result("hi", [*late, {"type": "web_search"}]), HEADERS, "acompletion")
+    assert json.dumps(second["tools"]) == json.dumps(first["tools"])

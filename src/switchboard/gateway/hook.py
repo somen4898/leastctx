@@ -57,6 +57,14 @@ def _is_function_tool(tool: Any) -> bool:
     )
 
 
+def _any_name(tool: Any) -> str:
+    if _is_function_tool(tool):
+        return tool_name(tool)
+    if isinstance(tool, Mapping):
+        return str(tool.get("name") or tool.get("type"))
+    return str(tool)
+
+
 class SwitchboardHook(CustomLogger):
     def __init__(
         self,
@@ -113,7 +121,7 @@ class SwitchboardHook(CustomLogger):
         return data
 
     def _render(self, session: Session, tools: list[dict[str, Any]], family: str) -> list[Any]:
-        if not all(_is_function_tool(t) for t in tools):
+        if stored_plan(session, family) is None and not all(_is_function_tool(t) for t in tools):
             self._emit(
                 session.session_id,
                 "gateway.tools",
@@ -151,14 +159,14 @@ class SwitchboardHook(CustomLogger):
         stored: list[dict[str, Any]],
     ) -> None:
         known = {tool_name(d) for d in stored}
-        new = [t for t in tools if tool_name(t) not in known]
+        new = [t for t in tools if _any_name(t) not in known]
         appended = plan.mode == "native"
         if appended:
-            stored.extend(copy.deepcopy(t) for t in new)
+            stored.extend(copy.deepcopy(t) for t in new if _is_function_tool(t))
         reported: list[str] = session.extra.setdefault("reported_unplanned", {}).setdefault(
             family, []
         )
-        names = sorted({tool_name(t) for t in new} - set(reported))
+        names = sorted({_any_name(t) for t in new} - set(reported))
         if not names:
             return
         reported.extend(names)
