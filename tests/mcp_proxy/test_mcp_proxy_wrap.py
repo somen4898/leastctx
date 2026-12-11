@@ -1,10 +1,12 @@
 import json
+import os
 import stat
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from switchboard.cli import main
 from switchboard.mcp_proxy.upstreams import UpstreamConfigError, load_upstream
 from switchboard.mcp_proxy.wrap import (
     is_wrapped,
@@ -51,12 +53,12 @@ def test_wrap_rewrites_supported_entries(tmp_path: Path) -> None:
     servers = data["mcpServers"]
     assert servers["fs"] == {
         "command": "switchboard",
-        "args": ["proxy", "mcp", str(sidecar.resolve()), "--server", "fs"],
+        "args": ["proxy", "mcp", str(sidecar.resolve()), "--server=fs"],
     }
     assert servers["web"]["type"] == "stdio"
-    assert is_wrapped(servers["web"])
+    assert is_wrapped(servers["web"], sidecar)
     assert servers["cloud"] == CLOUD
-    assert not is_wrapped(servers["cloud"])
+    assert not is_wrapped(servers["cloud"], sidecar)
     assert _load(sidecar)["mcpServers"] == {"fs": FS, "web": WEB}
     assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
     assert stat.S_IMODE(cfg.stat().st_mode) == 0o640
@@ -68,7 +70,7 @@ def test_wrap_passes_switchboard_config(tmp_path: Path) -> None:
     sb = tmp_path / "sb.toml"
     wrap_config(cfg, command="switchboard", switchboard_config=sb)
     args = _load(cfg)["mcpServers"]["fs"]["args"]
-    assert args[-2:] == ["--config", str(sb.resolve())]
+    assert args[-1] == f"--config={sb.resolve()}"
 
 
 def test_wrap_is_idempotent(tmp_path: Path) -> None:
@@ -201,7 +203,7 @@ def test_wrap_follows_symlink(tmp_path: Path) -> None:
     link.symlink_to(target)
     wrap_config(link, command="switchboard", include_remote=True)
     assert link.is_symlink()
-    assert is_wrapped(_load(target)["mcpServers"]["fs"])
+    assert is_wrapped(_load(target)["mcpServers"]["fs"], sidecar_path(target))
     assert sidecar_path(target).exists()
     unwrap_config(link)
     assert link.is_symlink()
@@ -268,3 +270,55 @@ def test_unwrap_with_nothing_to_restore_leaves_config_alone(tmp_path: Path) -> N
     assert unwrap_config(cfg) == ()
     assert cfg.read_text() == text
     assert sidecar_path(cfg).exists()
+
+
+def test_server_name_starting_with_dash_parses(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = _cfg(tmp_path, json.dumps({"mcpServers": {"-v": {"command": "npx"}}}))
+    missing = tmp_path / "missing.yaml"
+    wrap_config(cfg, command="switchboard", switchboard_config=missing)
+    args = _load(cfg)["mcpServers"]["-v"]["args"]
+    assert "--server=-v" in args
+    # Argument parsing must succeed; the run then stops at the missing config file.
+    assert main(args) == 2
+    err = capsys.readouterr().err
+    assert "missing.yaml" in err
+    assert "usage:" not in err
+
+
+def test_look_alike_entry_is_wrapped(tmp_path: Path) -> None:
+    look_alike = {"command": "other", "args": ["proxy", "mcp", "x.json", "--server", "fs"]}
+    cfg = _cfg(tmp_path, json.dumps({"mcpServers": {"fs": look_alike}}))
+    report = wrap_config(cfg, command="switchboard")
+    assert report.wrapped == ("fs",)
+    assert report.already == ()
+    assert is_wrapped(_load(cfg)["mcpServers"]["fs"], sidecar_path(cfg))
+    assert _load(sidecar_path(cfg))["mcpServers"]["fs"] == look_alike
+    unwrap_config(cfg)
+    assert _load(cfg)["mcpServers"]["fs"] == look_alike
+
+
+def test_interrupted_wrap_keeps_byte_exact_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _cfg(tmp_path)
+    real_replace = os.replace
+
+    def fail_on_config(src: Any, dst: Any) -> None:
+        if Path(dst) == cfg.resolve():
+            raise OSError("disk full")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_on_config)
+    with pytest.raises(OSError):
+        wrap_config(cfg, command="switchboard")
+    monkeypatch.undo()
+    assert sidecar_path(cfg).exists()
+    assert cfg.read_text() == ORIG_TEXT
+
+    report = wrap_config(cfg, command="switchboard")
+    assert report.wrapped == ("fs",)
+    unwrap_config(cfg)
+    assert cfg.read_text() == ORIG_TEXT
+    assert not sidecar_path(cfg).exists()

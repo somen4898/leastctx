@@ -33,9 +33,14 @@ class WrapReport:
     skipped: tuple[tuple[str, str], ...]
 
 
-def is_wrapped(entry: Mapping[str, Any]) -> bool:
+def is_wrapped(entry: Mapping[str, Any], sidecar: Path) -> bool:
+    """True only for entries ``wrap_config`` wrote: they point at this config's own backup."""
     args = entry.get("args")
-    return isinstance(args, list) and args[:2] == ["proxy", "mcp"] and "--server" in args
+    return (
+        isinstance(args, list)
+        and args[:3] == ["proxy", "mcp", str(sidecar.resolve())]
+        and any(isinstance(a, str) and a.startswith("--server=") for a in args[3:])
+    )
 
 
 def _sha256(data: bytes) -> str:
@@ -109,8 +114,12 @@ def wrap_config(
     sidecar = sidecar_path(path)
     resumed = sidecar.exists()
     if resumed:
-        saved, _, _ = _read_sidecar(sidecar)
-        original_text = ""
+        saved, kept_text, _ = _read_sidecar(sidecar)
+        # A wrap that wrote the backup but not the config leaves the config untouched:
+        # treat that as a first wrap so byte-exact restore still works.
+        if kept_text and kept_text == text:
+            resumed = False
+        original_text = "" if resumed else text
     else:
         saved, original_text = {}, text
     saved = dict(saved)
@@ -122,7 +131,7 @@ def wrap_config(
     for name, entry in servers.items():
         if not isinstance(entry, dict):
             skipped.append((name, "not an object"))
-        elif is_wrapped(entry):
+        elif is_wrapped(entry, sidecar):
             already.append(name)
         elif (reason := unsupported_reason(entry)) is not None:
             skipped.append((name, reason))
@@ -131,9 +140,9 @@ def wrap_config(
         elif "url" in entry and not include_remote:
             skipped.append((name, "remote server; may need login (use --include-remote)"))
         else:
-            args = ["proxy", "mcp", str(sidecar.resolve()), "--server", name]
+            args = ["proxy", "mcp", str(sidecar.resolve()), f"--server={name}"]
             if switchboard_config is not None:
-                args += ["--config", str(switchboard_config.resolve())]
+                args.append(f"--config={switchboard_config.resolve()}")
             new_entry: dict[str, Any] = {"command": command, "args": args}
             new_entry |= {k: v for k, v in entry.items() if k not in _LAUNCH_KEYS}
             if "type" in entry:
@@ -169,7 +178,9 @@ def unwrap_config(path: Path) -> tuple[str, ...]:
     sidecar = sidecar_path(path)
     if not sidecar.exists():
         wrapped = [
-            n for n, e in config["mcpServers"].items() if isinstance(e, dict) and is_wrapped(e)
+            n
+            for n, e in config["mcpServers"].items()
+            if isinstance(e, dict) and is_wrapped(e, sidecar)
         ]
         if wrapped:
             raise UpstreamConfigError(
@@ -180,7 +191,9 @@ def unwrap_config(path: Path) -> tuple[str, ...]:
     saved, original_text, wrapped_sha = _read_sidecar(sidecar)
     servers = config["mcpServers"]
     restored = tuple(
-        n for n, e in servers.items() if n in saved and isinstance(e, dict) and is_wrapped(e)
+        n
+        for n, e in servers.items()
+        if n in saved and isinstance(e, dict) and is_wrapped(e, sidecar)
     )
     if not restored:
         return ()
