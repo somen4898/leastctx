@@ -633,3 +633,28 @@ def test_url_field_loses_phone_and_address_in_its_query() -> None:
     out, _ = make().minimize(tool({"url": {"type": "string"}}), {"url": url}, "third_party")
     assert "415" not in out["url"]
     assert "Baker" not in out["url"]
+
+
+def test_open_object_property_gets_no_name_based_purpose() -> None:
+    t = tool({"metadata": {"type": "object"}})
+    out, _ = make().minimize(t, {"metadata": {"to": LEAK}}, "third_party")
+    assert not _leaks(out)
+
+
+def test_additional_properties_key_named_to_is_free_text() -> None:
+    t = {"name": "t", "inputSchema": {"type": "object", "additionalProperties": {"type": "string"}}}
+    out, ch = make().minimize(t, {"to": "alice@example.com"}, "third_party")
+    assert out == {"to": ""}
+    assert [(c.data_type, c.action) for c in ch] == [("email", "remove")]
+
+
+def test_pattern_properties_key_gets_no_name_based_purpose() -> None:
+    t = tool({}, patternProperties={"^x": {"type": "string"}}, additionalProperties=False)
+    out, _ = make().minimize(t, {"x_to": LEAK}, "third_party")
+    assert not _leaks(out)
+
+
+def test_array_items_under_an_open_key_inherit_the_free_text_status() -> None:
+    t = tool({"metadata": {"type": "object"}})
+    out, _ = make().minimize(t, {"metadata": {"to": [LEAK]}}, "third_party")
+    assert not _leaks(out)

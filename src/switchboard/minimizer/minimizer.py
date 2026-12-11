@@ -94,7 +94,8 @@ class PolicyMinimizer:
                 raw = json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
                 self._record(run, child, "undeclared", "remove", "schema", raw)
                 continue
-            result = self._value(key, val, sub, child, run)
+            named = isinstance(props, Mapping) and key in props
+            result = self._value(key if named else None, val, sub, child, run)
             if result is _REMOVED:
                 if key in required:
                     raise MinimizerBlocked(child, _REMOVE_REASON)
@@ -113,7 +114,7 @@ class PolicyMinimizer:
         return dropped
 
     def _array(
-        self, name: str, items: list[Any], resolved: Mapping[str, Any], path: str, run: _Run
+        self, name: str | None, items: list[Any], resolved: Mapping[str, Any], path: str, run: _Run
     ) -> list[Any]:
         out: list[Any] = []
         seen: dict[str, str] = {}
@@ -142,13 +143,18 @@ class PolicyMinimizer:
             raise MinimizerBlocked(first_removed, "array would go below minItems")
         return out
 
-    def _value(self, name: str, val: Any, sub: Mapping[str, Any], path: str, run: _Run) -> Any:
+    def _value(
+        self, name: str | None, val: Any, sub: Mapping[str, Any], path: str, run: _Run
+    ) -> Any:
         resolved = resolve(sub, run.root, val)
         if isinstance(val, dict):
             return self._object(val, resolved, path, run)
         if isinstance(val, (list, tuple)):
             return self._array(name, list(val), resolved, path, run)
-        info = classify_field(name, resolved)
+        # Only keys declared under `properties` have a name worth trusting.
+        info = (
+            FieldInfo("free_text", None, "type") if name is None else classify_field(name, resolved)
+        )
         if isinstance(val, str):
             return self._string(val, info, resolved, path, run)
         if val is None or isinstance(val, bool):
