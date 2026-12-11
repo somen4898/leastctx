@@ -147,3 +147,16 @@ def test_unicode_round_trip(tmp_path: Path) -> None:
 def test_source_defaults_to_recorded() -> None:
     records = parse_dataset([_line()], "data.jsonl")
     assert records[0].responses["cheap"].source == "recorded"
+
+
+def test_tool_without_name_rejected() -> None:
+    tool = {"description": "x", "inputSchema": {"type": "object"}}
+    with pytest.raises(DatasetError) as exc:
+        parse_dataset([_line(tools=[tool], expected_tools=[])], "data.jsonl")
+    assert str(exc.value).startswith("data.jsonl:1:")
+
+
+def test_non_object_line_rejected() -> None:
+    with pytest.raises(DatasetError) as exc:
+        parse_dataset(["[1, 2]"], "data.jsonl")
+    assert str(exc.value).startswith("data.jsonl:1:")

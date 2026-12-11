@@ -61,6 +61,9 @@ class EvalRecord(BaseModel):
 
     @model_validator(mode="after")
     def _tool_names_exist(self) -> EvalRecord:
+        for t in self.tools:
+            if not isinstance(t.get("name"), str):
+                raise ValueError("each tool needs a string 'name'")
         names = {t["name"] for t in self.tools}
         unknown = [n for n in self.expected_tools if n not in names]
         for span in self.sensitive_spans:
