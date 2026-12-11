@@ -259,17 +259,7 @@ def test_fixture_output_valid(fixture: tuple[ToolDef, dict[str, Any]], trust: Tr
     _validate(out, _schema(tool))
 
 
-def test_fixture_idempotent(
-    request: pytest.FixtureRequest, fixture: tuple[ToolDef, dict[str, Any]], trust: Trust
-) -> None:
-    if request.node.callspec.id == "glue_card_secret-partner":
-        request.applymarker(
-            pytest.mark.xfail(
-                strict=True,
-                reason="BUG: partner truncates phone spans around a removed secret; the "
-                "leftovers '1111  1111' re-match the phone regex on run 2",
-            )
-        )
+def test_fixture_idempotent(fixture: tuple[ToolDef, dict[str, Any]], trust: Trust) -> None:
     tool, args = fixture
     once, _ = M.minimize(tool, args, trust)
     twice, changes = M.minimize(tool, once, trust)

@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from switchboard.config import SwitchboardConfig
 
 _REMOVED: Final = object()
+_MAX_FREE_TEXT_PASSES = 4
 _FIXED_VALUE_KEYWORDS = ("format", "pattern", "enum", "const")
 
 
@@ -118,27 +119,44 @@ class PolicyMinimizer:
         )
 
     def _free_text(self, text: str, path: str, run: _Run) -> str:
+        keeps: list[tuple[str, str, str]] = []
+        for _ in range(_MAX_FREE_TEXT_PASSES):
+            text, edited, keeps = self._free_text_pass(text, path, run)
+            if not edited:
+                break
+        for data_type, detector, span in keeps:
+            self._record(run, path, data_type, "keep", detector, span)
+        return text
+
+    def _free_text_pass(
+        self, text: str, path: str, run: _Run
+    ) -> tuple[str, bool, list[tuple[str, str, str]]]:
         pieces: list[str] = []
+        keeps: list[tuple[str, str, str]] = []
         cursor = 0
+        edited = False
         for d in detect(text):
             span = text[d.start : d.end]
             decision = self._policy.decide(run.trust, d.data_type, "free_text")
             if decision.action == "keep":
                 if decision.unsure:
-                    self._record(run, path, d.data_type, "keep", d.detector, span)
+                    keeps.append((d.data_type, d.detector, span))
                 continue
             replacement = None
             if decision.action == "generalize":
                 replacement = generalize(d.data_type, span)
             elif decision.action == "truncate":
                 replacement = truncate(d.data_type, span)
+            if replacement == span:
+                continue
             action: Action = decision.action if replacement is not None else "remove"
             pieces.append(text[cursor : d.start])
             pieces.append(replacement or "")
             cursor = d.end
+            edited = True
             self._record(run, path, d.data_type, action, d.detector, span)
         pieces.append(text[cursor:])
-        return "".join(pieces)
+        return "".join(pieces), edited, keeps
 
     def _leaf(
         self,

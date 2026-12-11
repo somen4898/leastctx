@@ -210,6 +210,15 @@ def test_whole_value_truncate_is_idempotent() -> None:
     assert changes == []
 
 
+def test_free_text_edits_reach_a_fixed_point() -> None:
+    args = {"query": "4111 1111 sk-live-abcdef0123456789 1111 1111"}
+    m = make()
+    once, _ = m.minimize(WEB_SEARCH, args, "partner")
+    twice, changes = m.minimize(WEB_SEARCH, once, "partner")
+    assert twice == once
+    assert all(c.action == "keep" for c in changes)
+
+
 def test_change_hash_is_value_hash() -> None:
     _, ch = make().minimize(WEB_SEARCH, {"query": "ana@example.com"}, "third_party")
     assert ch[0].value_hash == value_hash("ana@example.com", SALT)
