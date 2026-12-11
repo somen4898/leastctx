@@ -11,7 +11,7 @@ from switchboard.core import Change, MinimizerBlocked, ToolDef, Trust, value_has
 from switchboard.core.contracts import MinimizerContract
 from switchboard.core.contracts.minimizer import SEND_EMAIL, WEB_SEARCH
 from switchboard.core.interfaces import Minimizer
-from switchboard.minimizer import PolicyError, PolicyMinimizer
+from switchboard.minimizer import Policy, PolicyError, PolicyMinimizer, Rule
 
 SALT = b"\x00" * 32
 
@@ -185,6 +185,29 @@ def test_generalize_whole_value_on_plain_field() -> None:
     out, ch = make().minimize(t, {"dob": "1990-05-12"}, "partner")
     assert out == {"dob": "1990"}
     assert [c.action for c in ch] == ["generalize"]
+
+
+def test_whole_value_generalize_is_idempotent() -> None:
+    t = tool({"dob": {"type": "string"}})
+    once, _ = make().minimize(t, {"dob": "1990-05-12"}, "partner")
+    assert once == {"dob": "1990"}
+    twice, changes = make().minimize(t, once, "partner")
+    assert twice == once
+    assert changes == []
+
+
+def test_whole_value_truncate_is_idempotent() -> None:
+    policy = Policy(
+        rules=(Rule(trust="partner", data_type="phone", field_purpose="*", action="truncate"),)
+    )
+    m = PolicyMinimizer(policy=policy, salt=SALT)
+    t = tool({"phone_number": {"type": "string"}})
+    once, changes = m.minimize(t, {"phone_number": "+1 415 555 0134"}, "partner")
+    assert once == {"phone_number": "0134"}
+    assert [c.action for c in changes] == ["truncate"]
+    twice, changes = m.minimize(t, once, "partner")
+    assert twice == once
+    assert changes == []
 
 
 def test_change_hash_is_value_hash() -> None:

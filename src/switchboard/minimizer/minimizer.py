@@ -174,5 +174,7 @@ class PolicyMinimizer:
         if replacement is None:
             self._record(run, path, data_type, "remove", detector, raw)
             return _REMOVED
+        if replacement == val:
+            return val
         self._record(run, path, data_type, decision.action, detector, raw)
         return replacement
