@@ -88,31 +88,36 @@ _PURPOSE_SETS: tuple[tuple[FieldPurpose, frozenset[str]], ...] = (
         ),
     ),
     ("url", frozenset(["url", "uri", "link", "href"])),
-    (
-        "free_text",
-        frozenset(
-            [
-                "query",
-                "q",
-                "text",
-                "body",
-                "message",
-                "content",
-                "prompt",
-                "comment",
-                "comments",
-                "note",
-                "notes",
-                "description",
-                "subject",
-                "title",
-                "search",
-                "input",
-                "tags",
-                "keywords",
-            ]
-        ),
-    ),
+)
+_FREE_TEXT = frozenset(
+    [
+        "body",
+        "text",
+        "notes",
+        "note",
+        "reason",
+        "message",
+        "comment",
+        "comments",
+        "description",
+        "query",
+        "q",
+        "term",
+        "search",
+        "content",
+        "prompt",
+        "subject",
+        "title",
+        "input",
+        "tags",
+        "keywords",
+        "summary",
+        "details",
+        "bio",
+        "about",
+        "instructions",
+        "explanation",
+    ]
 )
 _RECIPIENT = _PURPOSE_SETS[0][1]
 _DOB = frozenset({"dob", "birthday", "birthdate"})
@@ -138,8 +143,9 @@ _FORMATS: dict[str, tuple[FieldPurpose, SensitiveDataType | None]] = {
 def _tokens(name: str) -> set[str]:
     parts = [p.lower() for p in _SEPARATORS.split(_CAMEL.sub("_", name)) if p]
     tokens = set(parts)
-    if parts and parts[-1] != "to":  # "to" names a recipient only as the whole name or last token
-        tokens.discard("to")
+    for word in ("to", "from"):  # these name a party only as the whole name or last token
+        if parts and parts[-1] != word:
+            tokens.discard(word)
     return tokens
 
 
@@ -186,9 +192,19 @@ def classify_field(name: str, schema: Mapping[str, Any]) -> FieldInfo:
     if not _is_string(schema):
         return FieldInfo("other", hint, "type")
 
+    if tokens & _FREE_TEXT:
+        return FieldInfo("free_text", None, "name")
+
+    matched = _name_purpose(tokens)
     fmt = schema.get("format")
     if isinstance(fmt, str) and fmt in _FORMATS:
         purpose, data_type = _FORMATS[fmt]
+        if (
+            matched is not None
+            and matched[0] != purpose
+            and not {matched[0], purpose} <= {"recipient", "contact"}
+        ):
+            return FieldInfo("free_text", None, "name")  # conflicting signals: be conservative
         if fmt in ("date", "date-time", "time"):
             data_type = "date_of_birth" if hint == "date_of_birth" else None
         elif data_type is None:
@@ -197,22 +213,19 @@ def classify_field(name: str, schema: Mapping[str, Any]) -> FieldInfo:
             purpose = "recipient"
         return FieldInfo(purpose, data_type, "format")
 
-    matched = _name_purpose(tokens)
     if matched is not None:
         purpose, data_type = matched
         return FieldInfo(purpose, data_type or hint, "name")
     if hint is not None:
         return FieldInfo("free_text", hint, "name")
 
-    description = str(schema.get("description", "")).lower()
-    is_recipient = "recipient" in description
-    has_email = "email address" in description
-    if is_recipient or has_email:
+    description = str(schema.get("description", "")).strip().lower()
+    if description.startswith(("recipient", "the recipient")):
         return FieldInfo(
-            "recipient" if is_recipient else "contact",
-            "email" if has_email else None,
-            "description",
+            "recipient", "email" if "email address" in description else None, "description"
         )
+    if description.startswith("email address"):
+        return FieldInfo("contact", "email", "description")
     return FieldInfo("free_text", None, "type")
 
 

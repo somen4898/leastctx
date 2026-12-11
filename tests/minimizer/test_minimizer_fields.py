@@ -38,6 +38,18 @@ from switchboard.minimizer.fields import FIELD_PURPOSES, classify_field
         ("text_to_translate", {"type": "string"}, "free_text", None),
         ("message_to_send", {"type": "string"}, "free_text", None),
         ("to_address", {"type": "string"}, "contact", "street_address"),
+        ("email_body", {"type": "string"}, "free_text", None),
+        ("contact_reason", {"type": "string"}, "free_text", None),
+        ("from_date", {"type": "string"}, "date", None),
+        ("from", {"type": "string"}, "contact", None),
+        ("secret_message", {"type": "string"}, "free_text", None),
+        ("password_hint_text", {"type": "string"}, "free_text", None),
+        ("email_body", {"type": "string", "format": "email"}, "free_text", None),
+        ("user_id", {"type": "string", "format": "email"}, "free_text", None),
+        ("term", {"description": "Search term; must not be an email address"}, "free_text", None),
+        ("x", {"description": "The recipient of the mail"}, "recipient", None),
+        ("x", {"description": "Name of the recipient"}, "free_text", None),
+        ("x", {"description": "Must be an email address"}, "free_text", None),
     ],
 )
 def test_classify(name: str, schema: dict[str, Any], purpose: str, dtype: str | None) -> None:

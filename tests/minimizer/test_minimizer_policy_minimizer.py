@@ -346,7 +346,7 @@ def test_pii_inside_a_named_text_field_is_scanned(name: str) -> None:
     )
     assert "123-45-6789" not in out[name]
     assert ("us_ssn", "remove") in [(c.data_type, c.action) for c in ch]
-    assert ("ana@example.com" in out[name]) == (name != "text_to_translate")
+    assert "ana@example.com" not in out[name]
 
 
 def test_url_field_with_embedded_secret_is_scanned() -> None:
@@ -604,3 +604,32 @@ def test_huge_integer_passes_through() -> None:
     t = tool({"value": {"type": "integer"}, "phone": {"type": "integer"}})
     args = {"value": 10**5000, "phone": 10**30}
     assert make().minimize(t, args, "third_party") == (args, [])
+
+
+LEAK = "call +1 415 555 1234 mail alice@example.com"
+
+
+def _leaks(out: Any) -> bool:
+    text = str(out)
+    return "555 1234" in text or "alice@example.com" in text
+
+
+@pytest.mark.parametrize("name", ["email_body", "contact_reason", "from_date"])
+def test_free_text_name_wins_over_contact_and_date_tokens(name: str) -> None:
+    out, _ = make().minimize(tool({name: {"type": "string"}}), {name: LEAK}, "third_party")
+    assert not _leaks(out)
+
+
+def test_description_mentioning_email_address_does_not_exempt_a_free_text_field() -> None:
+    t = tool(
+        {"term": {"type": "string", "description": "Search term; must not be an email address"}}
+    )
+    out, _ = make().minimize(t, {"term": LEAK}, "third_party")
+    assert not _leaks(out)
+
+
+def test_url_field_loses_phone_and_address_in_its_query() -> None:
+    url = "https://x.com/contact?phone=%2B1%20415%20555%201234&addr=221%20Baker%20Street"
+    out, _ = make().minimize(tool({"url": {"type": "string"}}), {"url": url}, "third_party")
+    assert "415" not in out["url"]
+    assert "Baker" not in out["url"]
