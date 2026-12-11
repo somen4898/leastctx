@@ -104,11 +104,16 @@ def _overlaps(span: tuple[int, int], taken: list[tuple[int, int]]) -> bool:
 def detect(text: str) -> list[Detection]:
     """Non-overlapping detections sorted by start; earlier types in DETECTED_TYPES win."""
     dob_spans = set(_spans("date_of_birth", text))
-    # Bare dates occupy text (so they are never read as phones) but yield no Detection.
-    taken = [m.span() for m in _DATE_RE.finditer(text) if m.span() not in dob_spans]
+    # Bare dates are masked (offsets preserved) so they are never read as part of a phone or
+    # card, and never emitted themselves. Secrets scan the original text so a key survives.
+    masked = _DATE_RE.sub(
+        lambda m: m.group() if m.span() in dob_spans else "\x00" * len(m.group()), text
+    )
+    taken: list[tuple[int, int]] = []
     found: list[Detection] = []
     for data_type in DETECTED_TYPES:
-        for span in sorted(set(_spans(data_type, text))):
+        source = text if data_type in ("secret", "date_of_birth") else masked
+        for span in sorted(set(_spans(data_type, source))):
             if _overlaps(span, taken):
                 continue
             taken.append(span)

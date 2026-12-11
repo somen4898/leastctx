@@ -126,3 +126,15 @@ def test_transform_outputs_not_redetected() -> None:
         ("us_ssn", "123-45-6789"),
     ]:
         assert detect(truncate(dt, v) or "") == []
+
+
+def test_phone_followed_by_date_is_still_detected() -> None:
+    text = "call 555 1234 2026-01-15"
+    (d,) = detect(text)
+    assert d.data_type == "phone"
+    assert text[d.start : d.end] == "555 1234"
+
+
+def test_card_followed_by_date_is_still_detected() -> None:
+    ds = detect("card 4111 1111 1111 1111 2026-01-15")
+    assert [d.data_type for d in ds] == ["credit_card"]
