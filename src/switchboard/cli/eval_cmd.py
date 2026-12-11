@@ -80,7 +80,10 @@ def run(args: argparse.Namespace) -> int:
     except pydantic.ValidationError as e:
         return _fail(str(e))
 
-    ladder = model_ladder(config, records)
+    try:
+        ladder = model_ladder(config, records)
+    except ValueError as e:
+        return _fail(str(e))
     if not ladder:
         return _fail("dataset has no recorded responses and no router tiers are configured")
     recorded = {m for r in records for m in r.responses}

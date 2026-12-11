@@ -118,3 +118,15 @@ def test_build_baselines_names() -> None:
 def test_build_baselines_rejects_empty_ladder() -> None:
     with pytest.raises(ValueError):
         build_baselines([])
+
+
+def test_model_ladder_excludes_record_missing_a_model() -> None:
+    covering = _record({"a": 0.01, "b": 0.02, "c": 0.03})
+    partial = _record({"a": 9.0, "b": 0.0})
+    assert model_ladder(SwitchboardConfig(), [covering, partial]) == ["a", "b", "c"]
+
+
+def test_model_ladder_without_covering_record_raises() -> None:
+    records = [_record({"a": 0.1, "b": 0.2}), _record({"b": 0.1, "c": 0.2})]
+    with pytest.raises(ValueError, match="no record has responses for every model"):
+        model_ladder(SwitchboardConfig(), records)

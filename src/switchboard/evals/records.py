@@ -61,6 +61,8 @@ class EvalRecord(BaseModel):
 
     @model_validator(mode="after")
     def _tool_names_exist(self) -> EvalRecord:
+        if not self.responses:
+            raise ValueError("responses must have at least one model")
         for t in self.tools:
             if not isinstance(t.get("name"), str):
                 raise ValueError("each tool needs a string 'name'")
@@ -77,6 +79,12 @@ class EvalRecord(BaseModel):
         return {t["name"]: t for t in self.tools}
 
 
+def _describe(e: ValidationError) -> str:
+    """Location and message per error; pydantic's own text would echo input values."""
+    errors = e.errors(include_url=False, include_input=False, include_context=False)
+    return "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in errors)
+
+
 def parse_dataset(lines: Iterable[str], source: str) -> list[EvalRecord]:
     records: list[EvalRecord] = []
     seen: set[str] = set()
@@ -88,7 +96,7 @@ def parse_dataset(lines: Iterable[str], source: str) -> list[EvalRecord]:
         except json.JSONDecodeError as e:
             raise DatasetError(f"{source}:{lineno}: invalid JSON: {e}") from e
         except ValidationError as e:
-            raise DatasetError(f"{source}:{lineno}: {e}") from e
+            raise DatasetError(f"{source}:{lineno}: {_describe(e)}") from e
         if record.id in seen:
             raise DatasetError(f"{source}:{lineno}: duplicate id {record.id!r}")
         seen.add(record.id)

@@ -178,3 +178,19 @@ def test_eval_run_unknown_client_model_warns(
     out = tmp_path / "out"
     assert main(["eval", "run", "--client-model", "ghost", "--out", str(out)]) == 0
     assert "'ghost' has no recorded responses" in capsys.readouterr().err
+
+
+def test_eval_run_no_covering_record_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def line(record_id: str, model: str) -> str:
+        record = json.loads(_dataset_line("Ana", record_id))
+        record["responses"] = {model: record["responses"]["seed-cheap"]}
+        return json.dumps(record)
+
+    data = tmp_path / "data.jsonl"
+    data.write_text(line("u1", "m1") + "\n" + line("u2", "m2") + "\n", encoding="utf-8")
+    assert main(["eval", "run", "--dataset", str(data), "--out", str(tmp_path / "o")]) == 2
+    err = capsys.readouterr().err
+    assert "set router.tiers to fix the ladder" in err
+    assert "Traceback" not in err

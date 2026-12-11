@@ -160,3 +160,30 @@ def test_non_object_line_rejected() -> None:
     with pytest.raises(DatasetError) as exc:
         parse_dataset(["[1, 2]"], "data.jsonl")
     assert str(exc.value).startswith("data.jsonl:1:")
+
+
+def test_validation_error_omits_span_text() -> None:
+    secret = "ana.secret@example.com"
+    span = {"text": secret, "data_type": "ssn"}
+    with pytest.raises(DatasetError) as exc:
+        parse_dataset([_line(sensitive_spans=[span])], "data.jsonl")
+    message = str(exc.value)
+    assert secret not in message
+    assert message.startswith("data.jsonl:1: ")
+    assert "sensitive_spans.0.data_type" in message
+
+
+def test_validation_error_omits_bad_cost_value() -> None:
+    resp = _response(0.001)
+    resp["cost"]["total_cost"] = "ana.secret@example.com"
+    with pytest.raises(DatasetError) as exc:
+        parse_dataset([_line(responses={"cheap": resp})], "data.jsonl")
+    message = str(exc.value)
+    assert "ana.secret@example.com" not in message
+    assert "responses.cheap.cost.total_cost" in message
+
+
+def test_empty_responses_rejected() -> None:
+    with pytest.raises(DatasetError) as exc:
+        parse_dataset([_line(responses={})], "data.jsonl")
+    assert "responses" in str(exc.value)

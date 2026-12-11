@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Sequence
 from hashlib import sha256
 
@@ -59,15 +58,18 @@ class SeededRandomRouter:
 
 
 def model_ladder(config: SwitchboardConfig, records: Sequence[EvalRecord]) -> list[str]:
-    """Models cheap to best: configured tiers in tier order, else by mean recorded cost."""
+    """Models cheap to best: tiers in order, else by mean cost on fully recorded records."""
     tiers = config.router.tiers
     if tiers:
         return list(dict.fromkeys(tiers[t] for t in _TIER_ORDER if t in tiers))
-    costs: dict[str, list[float]] = defaultdict(list)
-    for record in records:
-        for model, response in record.responses.items():
-            costs[model].append(response.cost.total_cost)
-    return sorted(costs, key=lambda m: (sum(costs[m]) / len(costs[m]), m))
+    seen = {m for record in records for m in record.responses}
+    covering = [r for r in records if seen <= r.responses.keys()]
+    if not covering:
+        raise ValueError(
+            "no record has responses for every model; set router.tiers to fix the ladder"
+        )
+    mean = {m: sum(r.responses[m].cost.total_cost for r in covering) / len(covering) for m in seen}
+    return sorted(seen, key=lambda m: (mean[m], m))
 
 
 def build_baselines(ladder: Sequence[str], seed: int = 0) -> list[Pipeline]:
