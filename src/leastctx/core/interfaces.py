@@ -1,4 +1,4 @@
-"""Plug-in interfaces. Frozen in step 0."""
+"""Plug-in interfaces."""
 
 from __future__ import annotations
 

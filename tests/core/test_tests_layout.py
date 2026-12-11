@@ -1,4 +1,4 @@
-"""Enforce the tests/ layout convention (see README) so parallel workers don't collide."""
+"""Enforce the tests/ layout convention (see README): area folders, unique names, one conftest."""
 
 from collections import Counter
 from pathlib import Path

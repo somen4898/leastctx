@@ -1,4 +1,4 @@
-"""Shared data shapes. Frozen in step 0: change only by agreement across workers."""
+"""Shared data shapes used by every plug-in."""
 
 from __future__ import annotations
 
