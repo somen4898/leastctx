@@ -44,6 +44,11 @@ class ListSink(TraceSink):
         return [e for e in self.events if e.stage == stage]
 
 
+@pytest.fixture(autouse=True)
+def _fresh_warning_flags() -> None:
+    reset_warnings()
+
+
 def _sid(raw: str, caller: str = "anonymous") -> str:
     return "s-" + value_hash(f"{caller}\x00{raw}", SALT)[:32]
 
@@ -339,10 +344,12 @@ def test_async_hook_uses_user_id_then_token_then_api_key() -> None:
         return str(out["litellm_session_id"])
 
     both = SimpleNamespace(user_id="u1", token="t1", api_key="k1")
-    assert run(both) == _sid(_derived(hook), "u1")
-    assert run(SimpleNamespace(user_id="", token="t1", api_key="k1")) == _sid(_derived(hook), "t1")
+    assert run(both) == _sid(_derived(hook), "u:u1")
+    assert run(SimpleNamespace(user_id="", token="t1", api_key="k1")) == _sid(
+        _derived(hook), "t:t1"
+    )
     assert run(SimpleNamespace(user_id=None, token=None, api_key="k1")) == _sid(
-        _derived(hook), "k1"
+        _derived(hook), "k:k1"
     )
     assert run(None) == _sid(_derived(hook), "anonymous")
     assert run(SimpleNamespace(user_id="u2", token="t1")) != run(both)
@@ -351,11 +358,6 @@ def test_async_hook_uses_user_id_then_token_then_api_key() -> None:
 
 def _derived(hook: SwitchboardHook) -> str:
     return session_id_for(_user("hi"), {}, hook.salt)
-
-
-@pytest.fixture(autouse=True)
-def _fresh_warning_flags() -> None:
-    reset_warnings()
 
 
 def test_hidden_tools_warning_trace_and_stderr_once(
@@ -367,7 +369,6 @@ def test_hidden_tools_warning_trace_and_stderr_once(
         late = [*_tools(25), {"type": "custom", "name": f"late_{extra}"}]
         hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
     assert [e.payload for e in sink.of("gateway.warning")] == [
-        {"kind": "unplanned_tools_hidden", "count": 1},
         {"kind": "unplanned_tools_hidden", "count": 1},
     ]
     err = capsys.readouterr().err

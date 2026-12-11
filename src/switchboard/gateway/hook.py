@@ -25,12 +25,13 @@ ROUTED_CALL_TYPES = (*CHAT_CALL_TYPES, "anthropic_messages")
 _WARNED: set[str] = set()
 
 
-def warn_once(kind: str, message: str) -> None:
-    """Print a gateway warning line to stderr, once per process per kind."""
+def warn_once(kind: str, message: str) -> bool:
+    """Print a gateway warning to stderr once per process per kind; True when printed."""
     if kind in _WARNED:
-        return
+        return False
     _WARNED.add(kind)
     print(f"switchboard gateway: warning: {message}", file=sys.stderr)
+    return True
 
 
 def reset_warnings() -> None:
@@ -81,10 +82,10 @@ def _any_name(tool: Any) -> str:
 
 def caller_id(user_api_key_dict: Any) -> str:
     """Who is calling: user id, else the stored key hash, else the key, else anonymous."""
-    for attr in ("user_id", "token", "api_key"):
+    for attr, prefix in (("user_id", "u:"), ("token", "t:"), ("api_key", "k:")):
         value = getattr(user_api_key_dict, attr, None)
         if value:
-            return str(value)
+            return f"{prefix}{value}"
     return "anonymous"
 
 
@@ -230,15 +231,14 @@ class SwitchboardHook(CustomLogger):
             "gateway.tools.unplanned",
             {"family": family, "names": names, "appended": hidden == 0},
         )
-        if hidden:
+        if hidden and warn_once(
+            "unplanned_tools_hidden",
+            f"{hidden} tool(s) added mid-session stay hidden until a new session",
+        ):
             self._emit(
                 session.session_id,
                 "gateway.warning",
                 {"kind": "unplanned_tools_hidden", "count": hidden},
-            )
-            warn_once(
-                "unplanned_tools_hidden",
-                f"{hidden} tool(s) added mid-session stay hidden until a new session",
             )
 
     def _emit(self, sid: str, stage: str, payload: Mapping[str, Any]) -> None:

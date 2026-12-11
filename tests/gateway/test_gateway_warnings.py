@@ -64,6 +64,7 @@ def test_fallback_selector_warns_to_trace_and_stderr_once(
     entry.build_hook(cfg, trace)
     entry.build_hook(cfg, trace)
     warnings_ = [e for e in _events(trace) if e["stage"] == "gateway.warning"]
+    assert len(warnings_) == 1
     assert warnings_[0]["session_id"] == "-"
     assert warnings_[0]["payload"] == {"kind": "experimental_fallback_selector"}
     err = capsys.readouterr().err

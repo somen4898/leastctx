@@ -19,14 +19,13 @@ def build_hook(config_path: Path, trace_path: Path) -> SwitchboardHook:
     cfg = load_config(config_path)
     selector = load_tool_selector(cfg.plugins.tool_selector, cfg)
     sink = JsonlTraceSink(trace_path)
-    if isinstance(selector, FallbackToolSelector):
+    if isinstance(selector, FallbackToolSelector) and warn_once(
+        "experimental_fallback_selector",
+        "the fallback tool selector is experimental and needs an MCP proxy that serves "
+        "search_tools and call_tool; the gateway does not execute them",
+    ):
         sink.emit(
             TraceEvent.now("-", "gateway.warning", {"kind": "experimental_fallback_selector"})
-        )
-        warn_once(
-            "experimental_fallback_selector",
-            "the fallback tool selector is experimental and needs an MCP proxy that serves "
-            "search_tools and call_tool; the gateway does not execute them",
         )
     return SwitchboardHook(
         router=load_router(cfg.plugins.router, cfg),
