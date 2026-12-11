@@ -60,7 +60,11 @@ def last_user_text(messages: Sequence[Mapping[str, Any]]) -> str:
             return content
         if isinstance(content, list):
             return " ".join(
-                b["text"] for b in content if isinstance(b, Mapping) and b.get("type") == "text"
+                b["text"]
+                for b in content
+                if isinstance(b, Mapping)
+                and b.get("type") == "text"
+                and isinstance(b.get("text"), str)
             )
         return ""
     return ""

@@ -85,6 +85,21 @@ def test_tool_calls_absent_is_empty() -> None:
     assert tool_calls({"tool_calls": None}) == []
 
 
+def test_tool_calls_missing_function_or_name() -> None:
+    output = {"tool_calls": [{"id": "c"}, {"function": {"arguments": "{}"}}, "junk"]}
+    assert tool_calls(output) == [ToolCall("", "", None), ToolCall("", "{}", {})]
+
+
+def test_tool_calls_dict_arguments() -> None:
+    output = {"tool_calls": [{"function": {"name": "x", "arguments": {"a": 1}}}]}
+    assert tool_calls(output) == [ToolCall("x", '{"a": 1}', {"a": 1})]
+
+
+def test_tool_calls_non_string_arguments() -> None:
+    output = {"tool_calls": [{"function": {"name": "x", "arguments": 5}}]}
+    assert tool_calls(output) == [ToolCall("x", "", None)]
+
+
 def test_recorded_lookup() -> None:
     record = _record()
     found = recorded(record, "cheap")
@@ -138,6 +153,8 @@ def test_last_user_text() -> None:
     )
     blocks = [{"type": "text", "text": "hi"}, {"type": "image"}]
     assert last_user_text([{"role": "user", "content": blocks}]) == "hi"
+    odd = [{"type": "text"}, {"type": "text", "text": "ok"}]
+    assert last_user_text([{"role": "user", "content": odd}]) == "ok"
     assert last_user_text([{"role": "assistant", "content": "x"}]) == ""
 
 
