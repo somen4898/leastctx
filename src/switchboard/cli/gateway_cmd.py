@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -33,6 +34,14 @@ def _fail(message: str) -> int:
     return 2
 
 
+def _find_litellm(env: dict[str, str]) -> str | None:
+    found = shutil.which("litellm", path=env.get("PATH"))
+    if found:
+        return found
+    sibling = Path(sys.executable).parent / "litellm"
+    return str(sibling) if sibling.is_file() else None
+
+
 def run(
     args: argparse.Namespace,
     exec_fn: Callable[[str, list[str], dict[str, str]], None] = os.execvpe,
@@ -41,6 +50,8 @@ def run(
 
     config_path = Path(args.config).resolve()
     trace_path = Path(args.trace).resolve()
+    if not args.write_config and not os.environ.get("LITELLM_MASTER_KEY"):
+        return _fail("set LITELLM_MASTER_KEY (clients send it as their API key)")
     try:
         cfg = load_config(config_path)
         if args.write_config:
@@ -55,6 +66,11 @@ def run(
     env = (
         dict(os.environ) | GATEWAY_ENV | {CONFIG_ENV: str(config_path), TRACE_ENV: str(trace_path)}
     )
+    litellm = _find_litellm(env)
+    if litellm is None:
+        return _fail(
+            "litellm not found; install the gateway extra (pip install 'switchboard[gateway]')"
+        )
     argv = ["litellm", "--config", str(generated), "--host", args.host, "--port", str(args.port)]
-    exec_fn("litellm", argv, env)
+    exec_fn(litellm, argv, env)
     return 0
