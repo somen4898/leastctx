@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-from switchboard.core import ToolPlan
-from switchboard.evals.pipeline import RecordResult
-from switchboard.evals.records import Cost
-from switchboard.evals.scorecard import build_scorecard, summarize, to_json, to_markdown
-from switchboard.evals.scorers import ToolScores
+from leastctx.core import ToolPlan
+from leastctx.evals.pipeline import RecordResult
+from leastctx.evals.records import Cost
+from leastctx.evals.scorecard import build_scorecard, summarize, to_json, to_markdown
+from leastctx.evals.scorers import ToolScores
 
 NOTE = (
     "Dollar columns are the replayed cost of the chosen model only (routing). "
@@ -190,7 +190,7 @@ def test_markdown_has_every_pipeline_row() -> None:
 
 def test_markdown_labels_dollars_routing_only() -> None:
     md = to_markdown(build_scorecard(_suite([_result()])))
-    assert md.startswith("# Switchboard eval scorecard")
+    assert md.startswith("# leastctx eval scorecard")
     assert "$ routing-only" in md
     assert "visible tool-def tokens" in md
     assert NOTE in md

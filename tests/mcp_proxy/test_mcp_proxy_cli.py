@@ -10,7 +10,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 from mcp_types.version import LATEST_HANDSHAKE_VERSION
 
-from switchboard.cli import main
+from leastctx.cli import main
 
 FAKES = Path(__file__).with_name("mcp_proxy_fakes.py")
 ORIGINAL = '{"mcpServers": {"fs": {"command": "npx", "args": ["fs"]}}}\n'
@@ -40,7 +40,7 @@ def test_cli_wrap_bad_file_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert main(["wrap", str(p), "--command", "/bin/sb", "--config", str(sb)]) == 2
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
-    assert err.startswith("switchboard wrap: ")
+    assert err.startswith("leastctx wrap: ")
     assert p.read_text() == "{"
 
 
@@ -50,7 +50,7 @@ def test_cli_proxy_unknown_server_exit_2(
     p = tmp_path / "mcp.json"
     p.write_text(ORIGINAL)
     assert main(["proxy", "mcp", str(p), "--server", "nope"]) == 2
-    assert capsys.readouterr().err.startswith("switchboard proxy mcp: ")
+    assert capsys.readouterr().err.startswith("leastctx proxy mcp: ")
 
 
 def test_cli_proxy_requires_server(tmp_path: Path) -> None:
@@ -59,7 +59,7 @@ def test_cli_proxy_requires_server(tmp_path: Path) -> None:
 
 
 def test_cli_does_not_import_fastmcp() -> None:
-    code = "import sys, switchboard.cli; assert 'fastmcp' not in sys.modules"
+    code = "import sys, leastctx.cli; assert 'fastmcp' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
@@ -69,7 +69,7 @@ async def test_cli_proxy_over_stdio_end_to_end(tmp_path: Path) -> None:
     mcp_json.write_text(
         json.dumps({"mcpServers": {"fake": {"command": sys.executable, "args": [str(FAKES)]}}})
     )
-    cfg = tmp_path / "switchboard.yaml"
+    cfg = tmp_path / "leastctx.yaml"
     cfg.write_text(
         json.dumps(
             {
@@ -81,12 +81,12 @@ async def test_cli_proxy_over_stdio_end_to_end(tmp_path: Path) -> None:
     trace = tmp_path / "trace.jsonl"
     env = {k: v for k, v in os.environ.items()}
     env["PYTHONPATH"] = str(FAKES.parent)
-    env["SWITCHBOARD_CONFIG_DIR"] = str(tmp_path / "cfgdir")
+    env["LEASTCTX_CONFIG_DIR"] = str(tmp_path / "cfgdir")
     transport = StdioTransport(
         command=sys.executable,
         args=[
             "-c",
-            "import sys; from switchboard.cli import main; sys.exit(main())",
+            "import sys; from leastctx.cli import main; sys.exit(main())",
             "proxy",
             "mcp",
             str(mcp_json),
@@ -169,7 +169,7 @@ def test_cli_unwrap_reports_remaining_backup(
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1
     assert "backup remains at" in err
-    assert "mcp.json.switchboard.json" in err
+    assert "mcp.json.leastctx.json" in err
 
 
 def test_cli_errors_are_single_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -189,12 +189,12 @@ def test_cli_proxy_stdout_is_pure_jsonrpc(tmp_path: Path) -> None:
     )
     env = dict(os.environ)
     env["PYTHONPATH"] = str(FAKES.parent)
-    env["SWITCHBOARD_CONFIG_DIR"] = str(tmp_path / "cfgdir")
+    env["LEASTCTX_CONFIG_DIR"] = str(tmp_path / "cfgdir")
     proc = subprocess.Popen(
         [
             sys.executable,
             "-c",
-            "import sys; from switchboard.cli import main; sys.exit(main())",
+            "import sys; from leastctx.cli import main; sys.exit(main())",
             "proxy",
             "mcp",
             str(mcp_json),

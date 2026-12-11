@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from switchboard.cli import _parser, main
+from leastctx.cli import _parser, main
 
 VALID = """
 router:
@@ -29,7 +29,7 @@ def _args(*argv: str) -> argparse.Namespace:
 
 
 def _write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "switchboard.yaml"
+    path = tmp_path / "leastctx.yaml"
     path.write_text(text)
     return path
 
@@ -39,7 +39,7 @@ def test_write_config_only(tmp_path: Path) -> None:
     out = tmp_path / "out.yaml"
     assert main(["gateway", "--config", str(cfg), "--write-config", str(out)]) == 0
     assert "model_list" in yaml.safe_load(out.read_text())
-    assert not (tmp_path / ".switchboard-litellm.yaml").exists()
+    assert not (tmp_path / ".leastctx-litellm.yaml").exists()
 
 
 def test_missing_config_exit_2(
@@ -49,7 +49,7 @@ def test_missing_config_exit_2(
     code = main(["gateway", "--config", str(tmp_path / "nope.yaml")])
     err = capsys.readouterr().err
     assert code == 2
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert len(err.splitlines()) == 1
 
 
@@ -60,7 +60,7 @@ def test_bad_yaml_exit_2(
     cfg = _write(tmp_path, "router: [unclosed\n")
     assert main(["gateway", "--config", str(cfg)]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert len(err.splitlines()) == 1
 
 
@@ -71,7 +71,7 @@ def test_invalid_schema_exit_2(
     cfg = _write(tmp_path, "router: 5\n")
     assert main(["gateway", "--config", str(cfg)]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert len(err.splitlines()) == 1
 
 
@@ -82,7 +82,7 @@ def test_empty_tiers_exit_2(
     cfg = _write(tmp_path, "router:\n  tiers: {}\n")
     assert main(["gateway", "--config", str(cfg)]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert "tiers" in err
     assert len(err.splitlines()) == 1
 
@@ -94,24 +94,24 @@ def test_bare_tier_model_exit_2(
     cfg = _write(tmp_path, "router:\n  tiers:\n    simple: gpt-5.4\n")
     assert main(["gateway", "--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert "needs a provider prefix" in err
     assert len(err.splitlines()) == 1
 
 
 def test_run_execs_litellm_with_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
     monkeypatch.setattr(shutil, "which", lambda *a, **k: "/opt/bin/litellm")
     cfg = _write(tmp_path, VALID)
     fake = FakeExec()
-    args = _args("--config", "switchboard.yaml", "--trace", "sub/trace.jsonl", "--port", "4100")
+    args = _args("--config", "leastctx.yaml", "--trace", "sub/trace.jsonl", "--port", "4100")
     (tmp_path / "sub").mkdir()
     gateway_cmd.run(args, exec_fn=fake)
 
-    generated = tmp_path / "sub" / ".switchboard-litellm.yaml"
+    generated = tmp_path / "sub" / ".leastctx-litellm.yaml"
     assert generated.exists()
     ((file, argv, env),) = fake.calls
     assert file == "/opt/bin/litellm"
@@ -120,9 +120,9 @@ def test_run_execs_litellm_with_env(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         "litellm", "--config", str(generated), "--host", "127.0.0.1", "--port", "4100",
     ]  # fmt: skip
     assert env["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
-    assert Path(env["SWITCHBOARD_CONFIG"]).is_absolute()
-    assert env["SWITCHBOARD_CONFIG"] == str(cfg)
-    assert env["SWITCHBOARD_TRACE"] == str(tmp_path / "sub" / "trace.jsonl")
+    assert Path(env["LEASTCTX_CONFIG"]).is_absolute()
+    assert env["LEASTCTX_CONFIG"] == str(cfg)
+    assert env["LEASTCTX_TRACE"] == str(tmp_path / "sub" / "trace.jsonl")
 
 
 @pytest.mark.parametrize("key", [None, ""])
@@ -132,7 +132,7 @@ def test_missing_master_key_exit_2(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
     if key is not None:
@@ -145,7 +145,7 @@ def test_missing_master_key_exit_2(
     )
     assert code == 2
     assert capsys.readouterr().err == (
-        "switchboard gateway: set LITELLM_MASTER_KEY (clients send it as their API key)\n"
+        "leastctx gateway: set LITELLM_MASTER_KEY (clients send it as their API key)\n"
     )
     assert fake.calls == []
 
@@ -153,7 +153,7 @@ def test_missing_master_key_exit_2(
 def test_litellm_not_found_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
     monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
@@ -165,14 +165,14 @@ def test_litellm_not_found_exit_2(
     )
     assert code == 2
     assert capsys.readouterr().err == (
-        "switchboard gateway: litellm not found; "
-        "install the gateway extra (pip install 'switchboard[gateway]')\n"
+        "leastctx gateway: litellm not found; "
+        "install the gateway extra (pip install 'leastctx[gateway]')\n"
     )
     assert fake.calls == []
 
 
 def test_litellm_found_next_to_python(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "litellm").write_text("")
@@ -188,7 +188,7 @@ def test_litellm_found_next_to_python(tmp_path: Path, monkeypatch: pytest.Monkey
 def test_unknown_router_plugin_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
     monkeypatch.setattr(shutil, "which", lambda *a, **k: "/opt/bin/litellm")
@@ -201,27 +201,27 @@ def test_unknown_router_plugin_exit_2(
     assert code == 2
     assert fake.calls == []
     assert "bogus-router" in err
-    assert err.startswith("switchboard gateway: ")
+    assert err.startswith("leastctx gateway: ")
     assert len(err.splitlines()) == 1
-    assert not (tmp_path / ".switchboard-litellm.yaml").exists()
+    assert not (tmp_path / ".leastctx-litellm.yaml").exists()
 
 
 def test_fallback_selector_warns(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from switchboard.cli import gateway_cmd
+    from leastctx.cli import gateway_cmd
 
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
     monkeypatch.setattr(shutil, "which", lambda *a, **k: "/opt/bin/litellm")
     cfg = _write(
         tmp_path,
-        VALID + "plugins:\n  tool_selector: switchboard.tools.selector:FallbackToolSelector\n",
+        VALID + "plugins:\n  tool_selector: leastctx.tools.selector:FallbackToolSelector\n",
     )
     fake = FakeExec()
     gateway_cmd.run(_args("--config", str(cfg), "--trace", str(tmp_path / "t.jsonl")), exec_fn=fake)
     assert len(fake.calls) == 1
     assert capsys.readouterr().err == (
-        "switchboard gateway: warning: the fallback tool selector is experimental and needs an "
+        "leastctx gateway: warning: the fallback tool selector is experimental and needs an "
         "MCP proxy that serves search_tools and call_tool; the gateway does not execute them\n"
     )
 
@@ -232,5 +232,5 @@ def test_help_names_tool_selector_options(capsys: pytest.CaptureFixture[str]) ->
     out = " ".join(capsys.readouterr().out.split())
     assert "plugins.tool_selector" in out
     assert "provider" in out
-    assert "switchboard.tools.selector:FallbackToolSelector" in out
+    assert "leastctx.tools.selector:FallbackToolSelector" in out
     assert "experimental" in out

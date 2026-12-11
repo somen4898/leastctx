@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from switchboard.core.types import ToolPlan
-from switchboard.evals.records import EvalRecord, SensitiveSpan
-from switchboard.evals.replay import ToolCall, recorded, tool_calls
-from switchboard.evals.scorers import (
+from leastctx.core.types import ToolPlan
+from leastctx.evals.records import EvalRecord, SensitiveSpan
+from leastctx.evals.replay import ToolCall, recorded, tool_calls
+from leastctx.evals.scorers import (
     ToolScores,
     call_valid,
     count_leaks,

@@ -3,7 +3,7 @@ import stat
 import time
 from pathlib import Path
 
-from switchboard.core import (
+from leastctx.core import (
     SENSITIVE_DATA_TYPES,
     ChatRequest,
     InMemorySessionStore,

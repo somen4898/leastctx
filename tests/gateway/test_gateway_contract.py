@@ -14,12 +14,12 @@ import yaml
 from fastapi.testclient import TestClient
 from gateway_fakes import FakeProvider, anthropic_reply, proxy_client, wait_for
 
-from switchboard.config import load_config
-from switchboard.gateway.config_gen import build_litellm_config
+from leastctx.config import load_config
+from leastctx.gateway.config_gen import build_litellm_config
 
 SESSION = "contract-session"
 N_TOOLS = 25
-SESSION_HEADER = {"x-switchboard-session": SESSION}
+SESSION_HEADER = {"x-leastctx-session": SESSION}
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def trace_path(tmp_path: Path) -> Path:
 def client(
     provider: FakeProvider, tmp_path: Path, trace_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
-    cfg_path = tmp_path / "switchboard.yaml"
+    cfg_path = tmp_path / "leastctx.yaml"
     cfg_path.write_text(
         yaml.safe_dump(
             {
@@ -51,11 +51,11 @@ def client(
             }
         )
     )
-    monkeypatch.setenv("SWITCHBOARD_CONFIG_DIR", str(tmp_path / "sbconfig"))
-    monkeypatch.setenv("SWITCHBOARD_CONFIG", str(cfg_path))
-    monkeypatch.setenv("SWITCHBOARD_TRACE", str(trace_path))
+    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path / "sbconfig"))
+    monkeypatch.setenv("LEASTCTX_CONFIG", str(cfg_path))
+    monkeypatch.setenv("LEASTCTX_TRACE", str(trace_path))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-dummy")
-    from switchboard.gateway import entry
+    from leastctx.gateway import entry
 
     importlib.reload(entry)
     config = copy.deepcopy(build_litellm_config(load_config(cfg_path)))

@@ -6,10 +6,10 @@ from typing import Any
 import jsonschema
 import pytest
 
-from switchboard.core import MinimizerBlocked, ToolDef, Trust
-from switchboard.core.contracts._network import block_network
-from switchboard.core.contracts.minimizer import CASES, TRUST_LEVELS, WEB_SEARCH, leaves
-from switchboard.minimizer import PolicyMinimizer
+from leastctx.core import MinimizerBlocked, ToolDef, Trust
+from leastctx.core.contracts._network import block_network
+from leastctx.core.contracts.minimizer import CASES, TRUST_LEVELS, WEB_SEARCH, leaves
+from leastctx.minimizer import PolicyMinimizer
 
 M = PolicyMinimizer(salt=b"\x00" * 32)
 
@@ -406,7 +406,7 @@ _ADVERSARIAL = [
 
 @pytest.mark.parametrize("unit", _ADVERSARIAL)
 def test_detector_regexes_linear_on_adversarial_input(unit: str) -> None:
-    from switchboard.minimizer.detectors import detect
+    from leastctx.minimizer.detectors import detect
 
     blob = unit * (20_000 // len(unit))
     start = time.perf_counter()

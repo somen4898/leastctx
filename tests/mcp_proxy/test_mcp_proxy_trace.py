@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from switchboard.core import TraceEvent, TraceSink
-from switchboard.mcp_proxy.trace import AppendJsonlSink, default_trace_path
+from leastctx.core import TraceEvent, TraceSink
+from leastctx.mcp_proxy.trace import AppendJsonlSink, default_trace_path
 
 
 def test_one_line_per_event(tmp_path: Path) -> None:
@@ -38,5 +38,5 @@ def test_single_write_per_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_default_trace_path_per_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("SWITCHBOARD_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path))
     assert default_trace_path("git hub/x") == tmp_path / "traces" / "mcp-proxy-git_hub_x.jsonl"

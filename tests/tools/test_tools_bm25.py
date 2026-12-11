@@ -1,5 +1,5 @@
-from switchboard.core.types import ToolDef
-from switchboard.tools.bm25 import BM25Index
+from leastctx.core.types import ToolDef
+from leastctx.tools.bm25 import BM25Index
 
 
 def _tool(name: str, description: str, **props: str) -> ToolDef:

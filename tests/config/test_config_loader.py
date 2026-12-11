@@ -3,18 +3,18 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from switchboard.config import (
+from leastctx.config import (
     PluginError,
     load_config,
     load_minimizer,
     load_router,
     load_tool_selector,
 )
-from switchboard.core import IdentityMinimizer, PassthroughRouter, PassthroughToolSelector
+from leastctx.core import IdentityMinimizer, PassthroughRouter, PassthroughToolSelector
 
 
 def _write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "switchboard.yaml"
+    path = tmp_path / "leastctx.yaml"
     path.write_text(text)
     return path
 
@@ -39,7 +39,7 @@ tools:
 router:
   tiers: {simple: cheap-model, reasoning: big-model}
 plugins:
-  minimizer: switchboard.core.defaults:IdentityMinimizer
+  minimizer: leastctx.core.defaults:IdentityMinimizer
 """,
         )
     )
@@ -73,7 +73,7 @@ def test_default_plugins_resolve_via_entry_points() -> None:
 
 @pytest.mark.parametrize(
     "ref",
-    ["switchboard.core.defaults:PassthroughRouter", "switchboard.core.defaults.PassthroughRouter"],
+    ["leastctx.core.defaults:PassthroughRouter", "leastctx.core.defaults.PassthroughRouter"],
 )
 def test_dotted_paths_resolve(ref: str) -> None:
     assert isinstance(load_router(ref), PassthroughRouter)
@@ -83,9 +83,9 @@ def test_dotted_paths_resolve(ref: str) -> None:
     "ref",
     [
         "nope",
-        "switchboard.core.defaults:Missing",
+        "leastctx.core.defaults:Missing",
         "no_such_module:X",
-        "switchboard.core.defaults:IdentityMinimizer",
+        "leastctx.core.defaults:IdentityMinimizer",
     ],
 )
 def test_bad_references_raise(ref: str) -> None:

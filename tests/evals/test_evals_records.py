@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from switchboard.evals.records import DatasetError, load_dataset, parse_dataset
+from leastctx.evals.records import DatasetError, load_dataset, parse_dataset
 
 SEND_EMAIL: dict[str, Any] = {
     "name": "send_email",

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from switchboard.config.registry import load_tool_selector
-from switchboard.config.schema import SwitchboardConfig
-from switchboard.core.contracts.tool_selector import ToolSelectorContract
-from switchboard.core.interfaces import ToolSelector
-from switchboard.core.types import Session, ToolDef, ToolPlan
-from switchboard.tools.selector import (
+from leastctx.config.registry import load_tool_selector
+from leastctx.config.schema import LeastctxConfig
+from leastctx.core.contracts.tool_selector import ToolSelectorContract
+from leastctx.core.interfaces import ToolSelector
+from leastctx.core.types import Session, ToolDef, ToolPlan
+from leastctx.tools.selector import (
     CALL_TOOL,
     SEARCH_TOOLS,
     FallbackToolSelector,
@@ -72,10 +72,10 @@ class TestProviderToolSelector(ToolSelectorContract):
         assert stored_plan(session, "openai") is None
 
     def test_loads_via_registry(self) -> None:
-        config = SwitchboardConfig()
+        config = LeastctxConfig()
         assert isinstance(load_tool_selector("provider", config), ProviderToolSelector)
         assert isinstance(
-            load_tool_selector("switchboard.tools.selector:FallbackToolSelector", config),
+            load_tool_selector("leastctx.tools.selector:FallbackToolSelector", config),
             FallbackToolSelector,
         )
 

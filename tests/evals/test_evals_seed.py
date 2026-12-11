@@ -4,20 +4,20 @@ import json
 
 import pytest
 
-from switchboard.config.schema import SwitchboardConfig
-from switchboard.core import (
+from leastctx.config.schema import LeastctxConfig
+from leastctx.core import (
     SENSITIVE_DATA_TYPES,
     IdentityMinimizer,
     PassthroughRouter,
     PassthroughToolSelector,
 )
-from switchboard.core.contracts._network import block_network
-from switchboard.evals.baselines import build_baselines, model_ladder
-from switchboard.evals.pipeline import Pipeline, run_suite
-from switchboard.evals.records import load_seed_dataset
-from switchboard.evals.replay import tool_calls
-from switchboard.evals.scorecard import build_scorecard
-from switchboard.evals.scorers import count_leaks
+from leastctx.core.contracts._network import block_network
+from leastctx.evals.baselines import build_baselines, model_ladder
+from leastctx.evals.pipeline import Pipeline, run_suite
+from leastctx.evals.records import load_seed_dataset
+from leastctx.evals.replay import tool_calls
+from leastctx.evals.scorecard import build_scorecard
+from leastctx.evals.scorers import count_leaks
 
 MODELS = {"seed-cheap", "seed-mid", "seed-best"}
 
@@ -68,7 +68,7 @@ def test_seed_data_types_in_core_vocabulary() -> None:
 
 def test_seed_suite_runs_with_defaults() -> None:
     records = load_seed_dataset()
-    config = SwitchboardConfig()
+    config = LeastctxConfig()
     candidate = Pipeline(
         "candidate", PassthroughRouter(), PassthroughToolSelector(), IdentityMinimizer()
     )

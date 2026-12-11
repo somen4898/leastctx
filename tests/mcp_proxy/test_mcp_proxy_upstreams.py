@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fastmcp.mcp_config import MCPConfig
 
-from switchboard.mcp_proxy.upstreams import (
+from leastctx.mcp_proxy.upstreams import (
     UpstreamConfigError,
     load_upstream,
     read_mcp_config,

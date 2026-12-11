@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from switchboard.gateway.hook import cost_event
+from leastctx.gateway.hook import cost_event
 
 
 def _slo(**over: Any) -> dict[str, Any]:

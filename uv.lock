@@ -5,8 +5,8 @@ resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version == '3.14.*'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version < '3.12' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
 ]
 
@@ -2262,6 +2262,70 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/43/ac/96bd5464e3edbc61595d0d69989f5d9969ae411866427b2500a8e5b812c0/ldap3-2.9.1.tar.gz", hash = "sha256:f3e7fc4718e3f09dda568b57100095e0ce58633bcabbed8667ce3f8fbaa4229f", size = 398830, upload-time = "2021-07-18T06:34:21.786Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4e/f6/71d6ec9f18da0b2201287ce9db6afb1a1f637dedb3f0703409558981c723/ldap3-2.9.1-py2.py3-none-any.whl", hash = "sha256:5869596fc4948797020d3f03b7939da938778a0f9e2009f7a072ccf92b8e8d70", size = 432192, upload-time = "2021-07-18T06:34:12.905Z" },
+]
+
+[[package]]
+name = "leastctx"
+version = "0.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+evals = [
+    { name = "jsonschema" },
+]
+gateway = [
+    { name = "litellm", extra = ["proxy"] },
+]
+mcp = [
+    { name = "fastmcp" },
+]
+presidio = [
+    { name = "presidio-analyzer" },
+    { name = "presidio-anonymizer" },
+]
+testing = [
+    { name = "jsonschema" },
+    { name = "pytest" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "jsonschema" },
+    { name = "leastctx", extra = ["evals", "gateway", "mcp"] },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "types-jsonschema" },
+    { name = "types-pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastmcp", marker = "extra == 'mcp'", specifier = ">=4.2,<5" },
+    { name = "jsonschema", marker = "extra == 'evals'", specifier = ">=4.20" },
+    { name = "jsonschema", marker = "extra == 'testing'", specifier = ">=4.20" },
+    { name = "litellm", extras = ["proxy"], marker = "extra == 'gateway'", specifier = "==1.113.2" },
+    { name = "presidio-analyzer", marker = "extra == 'presidio'" },
+    { name = "presidio-anonymizer", marker = "extra == 'presidio'" },
+    { name = "pydantic", specifier = ">=2.7" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+provides-extras = ["gateway", "mcp", "evals", "presidio", "testing"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "jsonschema", specifier = ">=4.20" },
+    { name = "leastctx", extras = ["gateway", "mcp", "evals"] },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.8" },
+    { name = "types-jsonschema" },
+    { name = "types-pyyaml" },
 ]
 
 [[package]]
@@ -4953,70 +5017,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl", hash = "sha256:478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4", size = 80571, upload-time = "2026-10-24T15:04:10.371Z" },
-]
-
-[[package]]
-name = "switchboard"
-version = "0.0.0"
-source = { editable = "." }
-dependencies = [
-    { name = "pydantic" },
-    { name = "pyyaml" },
-]
-
-[package.optional-dependencies]
-evals = [
-    { name = "jsonschema" },
-]
-gateway = [
-    { name = "litellm", extra = ["proxy"] },
-]
-mcp = [
-    { name = "fastmcp" },
-]
-presidio = [
-    { name = "presidio-analyzer" },
-    { name = "presidio-anonymizer" },
-]
-testing = [
-    { name = "jsonschema" },
-    { name = "pytest" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "jsonschema" },
-    { name = "mypy" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "switchboard", extra = ["evals", "gateway", "mcp"] },
-    { name = "types-jsonschema" },
-    { name = "types-pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastmcp", marker = "extra == 'mcp'", specifier = ">=4.2,<5" },
-    { name = "jsonschema", marker = "extra == 'evals'", specifier = ">=4.20" },
-    { name = "jsonschema", marker = "extra == 'testing'", specifier = ">=4.20" },
-    { name = "litellm", extras = ["proxy"], marker = "extra == 'gateway'", specifier = "==1.113.2" },
-    { name = "presidio-analyzer", marker = "extra == 'presidio'" },
-    { name = "presidio-anonymizer", marker = "extra == 'presidio'" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8" },
-    { name = "pyyaml", specifier = ">=6.0" },
-]
-provides-extras = ["gateway", "mcp", "evals", "presidio", "testing"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "jsonschema", specifier = ">=4.20" },
-    { name = "mypy", specifier = ">=1.13" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.8" },
-    { name = "switchboard", extras = ["gateway", "mcp", "evals"] },
-    { name = "types-jsonschema" },
-    { name = "types-pyyaml" },
 ]
 
 [[package]]

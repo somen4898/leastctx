@@ -2,7 +2,7 @@ from typing import Any
 
 import jsonschema
 
-from switchboard.minimizer.schema import (
+from leastctx.minimizer.schema import (
     item_schema,
     json_type,
     object_keys,

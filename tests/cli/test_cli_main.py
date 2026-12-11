@@ -1,6 +1,6 @@
 import pytest
 
-from switchboard.cli import main
+from leastctx.cli import main
 
 
 def test_requires_subcommand() -> None:

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from switchboard.core import (
+from leastctx.core import (
     Change,
     ChatRequest,
     IdentityMinimizer,
@@ -19,11 +19,11 @@ from switchboard.core import (
     ToolPlan,
     Trust,
 )
-from switchboard.core.contracts._network import block_network
-from switchboard.evals.baselines import FixedRouter, build_baselines
-from switchboard.evals.pipeline import Pipeline, RecordResult, run_record, run_suite
-from switchboard.evals.records import EvalRecord
-from switchboard.evals.scorecard import build_scorecard
+from leastctx.core.contracts._network import block_network
+from leastctx.evals.baselines import FixedRouter, build_baselines
+from leastctx.evals.pipeline import Pipeline, RecordResult, run_record, run_suite
+from leastctx.evals.records import EvalRecord
+from leastctx.evals.scorecard import build_scorecard
 
 WEB_SEARCH: dict[str, Any] = {
     "name": "web_search",

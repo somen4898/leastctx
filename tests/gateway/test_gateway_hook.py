@@ -13,24 +13,24 @@ with warnings.catch_warnings():
     warnings.filterwarnings(
         "ignore", message=r".*using the `ReadOnly` qualifier", category=UserWarning
     )
-    from switchboard.gateway.hook import SwitchboardHook
+    from leastctx.gateway.hook import LeastctxHook
 
-from switchboard.config.schema import SwitchboardConfig
-from switchboard.core.hashing import value_hash
-from switchboard.core.sessions import InMemorySessionStore
-from switchboard.core.trace import TraceSink
-from switchboard.core.types import TraceEvent
-from switchboard.gateway.hook import reset_warnings
-from switchboard.gateway.providers import search_family
-from switchboard.gateway.session_id import session_id_for
-from switchboard.router.classify import last_user_text
-from switchboard.router.tiered import TieredRouter
-from switchboard.tools.selector import ProviderToolSelector
+from leastctx.config.schema import LeastctxConfig
+from leastctx.core.hashing import value_hash
+from leastctx.core.sessions import InMemorySessionStore
+from leastctx.core.trace import TraceSink
+from leastctx.core.types import TraceEvent
+from leastctx.gateway.hook import reset_warnings
+from leastctx.gateway.providers import search_family
+from leastctx.gateway.session_id import session_id_for
+from leastctx.router.classify import last_user_text
+from leastctx.router.tiered import TieredRouter
+from leastctx.tools.selector import ProviderToolSelector
 
 HAIKU = "anthropic/claude-haiku-4-5"
 GPT = "openai/gpt-5.4"
 SALT = b"x" * 32
-HEADERS = {"x-switchboard-session": "sess-1"}
+HEADERS = {"x-leastctx-session": "sess-1"}
 
 
 class ListSink(TraceSink):
@@ -68,12 +68,12 @@ def _tools(count: int) -> list[dict[str, Any]]:
     return [_tool(f"tool_{i:02d}") for i in range(count)]
 
 
-def _make(tiers: dict[str, str], stubs: dict[str, str]) -> tuple[SwitchboardHook, ListSink]:
-    config = SwitchboardConfig.model_validate({"router": {"tiers": tiers}})
+def _make(tiers: dict[str, str], stubs: dict[str, str]) -> tuple[LeastctxHook, ListSink]:
+    config = LeastctxConfig.model_validate({"router": {"tiers": tiers}})
     sink = ListSink()
     router = TieredRouter(config, classify=lambda req: stubs[last_user_text(req)])  # type: ignore[arg-type,return-value]
     families = {model: search_family(model) for model in tiers.values()}
-    hook = SwitchboardHook(
+    hook = LeastctxHook(
         router, ProviderToolSelector(config), InMemorySessionStore(), sink, families, salt=SALT
     )
     return hook, sink
@@ -100,11 +100,11 @@ def _bytes(data: dict[str, Any]) -> str:
 
 
 @pytest.fixture
-def simple_hook() -> tuple[SwitchboardHook, ListSink]:
+def simple_hook() -> tuple[LeastctxHook, ListSink]:
     return _make({"simple": HAIKU}, {"hi": "simple", "again": "simple"})
 
 
-def test_sets_model_and_session(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_sets_model_and_session(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, _ = simple_hook
     out = hook.prepare(_user("hi"), HEADERS, "acompletion")
     assert out["model"] == HAIKU
@@ -120,7 +120,7 @@ def test_pin_held_on_tool_result() -> None:
 
 
 def test_visible_tools_byte_identical_three_turns(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, _ = simple_hook
     tools = _tools(25)
@@ -136,7 +136,7 @@ def test_visible_tools_byte_identical_three_turns(
     assert _bytes(first) == _bytes(second) == _bytes(third)
 
 
-def test_unplanned_tool_keeps_visible_list(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_unplanned_tool_keeps_visible_list(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, _ = simple_hook
     first = hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
     before = _bytes(first)
@@ -147,7 +147,7 @@ def test_unplanned_tool_keeps_visible_list(simple_hook: tuple[SwitchboardHook, L
     assert first["tools"] == second["tools"][: len(first["tools"])]
 
 
-def test_unplanned_tool_appended_in_native(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_unplanned_tool_appended_in_native(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
     late = [*_tools(25), _tool("late_tool")]
@@ -162,7 +162,7 @@ def test_unplanned_tool_appended_in_native(simple_hook: tuple[SwitchboardHook, L
 
 
 def test_passthrough_forwards_clients_tool_list_each_turn(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
     first = hook.prepare(_user("hi", _tools(5)), HEADERS, "acompletion")
@@ -198,7 +198,7 @@ def test_mixed_providers_one_plan_per_family() -> None:
 
 @pytest.mark.parametrize("tools", [None, []])
 def test_no_tools_untouched(
-    simple_hook: tuple[SwitchboardHook, ListSink], tools: list[Any] | None
+    simple_hook: tuple[LeastctxHook, ListSink], tools: list[Any] | None
 ) -> None:
     hook, sink = simple_hook
     data = _user("hi", tools)
@@ -209,7 +209,7 @@ def test_no_tools_untouched(
     assert hook.store.get(_sid("sess-1")).extra.get("tool_plans") is None
 
 
-def test_messages_call_type_routes_only(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_messages_call_type_routes_only(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, sink = simple_hook
     tools = _tools(25)
     out = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "anthropic_messages")
@@ -220,7 +220,7 @@ def test_messages_call_type_routes_only(simple_hook: tuple[SwitchboardHook, List
     assert sink.of("gateway.tools") == []
 
 
-def test_trace_events_emitted(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_trace_events_emitted(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
     route = sink.of("gateway.route")[0]
@@ -235,11 +235,11 @@ def test_trace_events_emitted(simple_hook: tuple[SwitchboardHook, ListSink]) -> 
 
 
 def test_async_hook_reads_proxy_request_headers(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, _ = simple_hook
     data = _user("hi", _tools(3))
-    data["proxy_server_request"] = {"headers": {"X-Switchboard-Session": "from-header"}}
+    data["proxy_server_request"] = {"headers": {"X-Leastctx-Session": "from-header"}}
     out = asyncio.run(hook.async_pre_call_hook(None, None, data, "acompletion"))
     assert out["litellm_session_id"] == _sid("from-header")
     assert out["model"] == HAIKU
@@ -247,7 +247,7 @@ def test_async_hook_reads_proxy_request_headers(
 
 @pytest.mark.parametrize("call_type", ["aresponses", "aembedding"])
 def test_non_chat_call_types_untouched(
-    simple_hook: tuple[SwitchboardHook, ListSink], call_type: str
+    simple_hook: tuple[LeastctxHook, ListSink], call_type: str
 ) -> None:
     hook, sink = simple_hook
     data: dict[str, Any] = {"model": "client-model", "input": "hi"}
@@ -263,7 +263,7 @@ def test_non_chat_call_type_without_model_no_keyerror() -> None:
     assert out == {"input": "hi"}
 
 
-def test_non_function_tools_passthrough(simple_hook: tuple[SwitchboardHook, ListSink]) -> None:
+def test_non_function_tools_passthrough(simple_hook: tuple[LeastctxHook, ListSink]) -> None:
     hook, sink = simple_hook
     tools = [*_tools(25), {"type": "custom", "name": "apply_patch"}]
     out = hook.prepare(_user("hi", copy.deepcopy(tools)), HEADERS, "acompletion")
@@ -275,7 +275,7 @@ def test_non_function_tools_passthrough(simple_hook: tuple[SwitchboardHook, List
 
 
 def test_unplanned_reported_once_across_turns(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
@@ -291,7 +291,7 @@ def test_unplanned_reported_once_across_turns(
 
 
 def test_non_function_tool_mid_session_keeps_stored_plan(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
     first = hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
@@ -305,9 +305,7 @@ def test_non_function_tool_mid_session_keeps_stored_plan(
     assert json.dumps(second["tools"]) == json.dumps(first["tools"])
 
 
-def _prepare_as(
-    hook: SwitchboardHook, caller: str, data: dict[str, Any], headers: Any = None
-) -> Any:
+def _prepare_as(hook: LeastctxHook, caller: str, data: dict[str, Any], headers: Any = None) -> Any:
     return hook.prepare(data, headers or {}, "acompletion", caller=caller)
 
 
@@ -356,12 +354,12 @@ def test_async_hook_uses_user_id_then_token_then_api_key() -> None:
     assert {e.session_id for e in sink.of("gateway.route")} >= {run(both)}
 
 
-def _derived(hook: SwitchboardHook) -> str:
+def _derived(hook: LeastctxHook) -> str:
     return session_id_for(_user("hi"), {}, hook.salt)
 
 
 def test_hidden_tools_warning_trace_and_stderr_once(
-    simple_hook: tuple[SwitchboardHook, ListSink], capsys: pytest.CaptureFixture[str]
+    simple_hook: tuple[LeastctxHook, ListSink], capsys: pytest.CaptureFixture[str]
 ) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
@@ -373,13 +371,12 @@ def test_hidden_tools_warning_trace_and_stderr_once(
     ]
     err = capsys.readouterr().err
     assert err == (
-        "switchboard gateway: warning: 1 tool(s) added mid-session stay hidden "
-        "until a new session\n"
+        "leastctx gateway: warning: 1 tool(s) added mid-session stay hidden until a new session\n"
     )
 
 
 def test_no_warning_when_tools_appended(
-    simple_hook: tuple[SwitchboardHook, ListSink], capsys: pytest.CaptureFixture[str]
+    simple_hook: tuple[LeastctxHook, ListSink], capsys: pytest.CaptureFixture[str]
 ) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
@@ -389,7 +386,7 @@ def test_no_warning_when_tools_appended(
 
 
 def test_mixed_late_tools_report_not_appended(
-    simple_hook: tuple[SwitchboardHook, ListSink],
+    simple_hook: tuple[LeastctxHook, ListSink],
 ) -> None:
     hook, sink = simple_hook
     hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")

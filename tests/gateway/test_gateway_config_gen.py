@@ -1,4 +1,4 @@
-"""LiteLLM proxy config generated from switchboard.yaml."""
+"""LiteLLM proxy config generated from leastctx.yaml."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ import pytest
 import yaml
 from gateway_fakes import FakeProvider, proxy_client
 
-from switchboard.config.schema import RouterConfig, SwitchboardConfig
-from switchboard.gateway.config_gen import (
+from leastctx.config.schema import LeastctxConfig, RouterConfig
+from leastctx.gateway.config_gen import (
     GATEWAY_ENV,
     HOOK_PATH,
     build_litellm_config,
     write_litellm_config,
 )
-from switchboard.gateway.providers import deferred_tools_mode, search_family
+from leastctx.gateway.providers import deferred_tools_mode, search_family
 
 TIERS = {
     "simple": "anthropic/claude-haiku-4-5",
@@ -27,8 +27,8 @@ TIERS = {
 }
 
 
-def _cfg(tiers: dict[str, str] | None = None) -> SwitchboardConfig:
-    return SwitchboardConfig(router=RouterConfig(tiers=TIERS if tiers is None else tiers))
+def _cfg(tiers: dict[str, str] | None = None) -> LeastctxConfig:
+    return LeastctxConfig(router=RouterConfig(tiers=TIERS if tiers is None else tiers))
 
 
 @pytest.mark.parametrize(
@@ -148,7 +148,7 @@ def test_message_logging_off_and_hook_registered() -> None:
         "turn_off_message_logging": True,
         "request_correlation_in_logs": True,
     }
-    assert HOOK_PATH == "switchboard.gateway.entry.hook"
+    assert HOOK_PATH == "leastctx.gateway.entry.hook"
     assert GATEWAY_ENV == {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}
 
 

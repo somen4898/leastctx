@@ -33,7 +33,7 @@ def _config(
     return {
         "model_list": [
             {
-                "model_name": "switchboard",
+                "model_name": "leastctx",
                 "litellm_params": {
                     "model": "openai/gpt-4o-mini",
                     "api_base": provider.base_url + "/v1",
@@ -74,7 +74,7 @@ def _chat(client: TestClient, tools: list[dict[str, Any]]) -> Any:
     return client.post(
         "/v1/chat/completions",
         json={
-            "model": "switchboard",
+            "model": "leastctx",
             "messages": [{"role": "user", "content": "hi"}],
             "tools": tools,
         },
@@ -194,7 +194,7 @@ def test_spike_messages_ingress(
         resp = client.post(
             "/v1/messages",
             json={
-                "model": "switchboard",
+                "model": "leastctx",
                 "max_tokens": 64,
                 "messages": [{"role": "user", "content": "hi"}],
                 "tools": tools,

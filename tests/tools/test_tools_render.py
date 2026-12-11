@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from switchboard.core.types import ToolPlan
-from switchboard.tools.convert import tool_name
-from switchboard.tools.render import ANTHROPIC_SEARCH_TOOL, OPENAI_SEARCH_TOOL, render_tools
+from leastctx.core.types import ToolPlan
+from leastctx.tools.convert import tool_name
+from leastctx.tools.render import ANTHROPIC_SEARCH_TOOL, OPENAI_SEARCH_TOOL, render_tools
 
 
 def _def(name: str, **extra: Any) -> dict[str, Any]:

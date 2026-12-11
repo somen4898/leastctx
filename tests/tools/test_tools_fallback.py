@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from switchboard.core.types import ToolDef
-from switchboard.tools import fallback
-from switchboard.tools.fallback import FallbackToolset, UnknownToolError
+from leastctx.core.types import ToolDef
+from leastctx.tools import fallback
+from leastctx.tools.fallback import FallbackToolset, UnknownToolError
 
 DATA = Path(__file__).parent / "data"
 

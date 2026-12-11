@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from switchboard.core import SENSITIVE_DATA_TYPES
-from switchboard.minimizer.detectors import DETECTED_TYPES, detect, full_match, generalize, truncate
+from leastctx.core import SENSITIVE_DATA_TYPES
+from leastctx.minimizer.detectors import DETECTED_TYPES, detect, full_match, generalize, truncate
 
 
 def test_contract_fixture_text_detections() -> None:

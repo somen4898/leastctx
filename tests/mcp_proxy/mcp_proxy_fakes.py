@@ -17,8 +17,8 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools.base import Tool
 from fastmcp.utilities.types import Image
 
-from switchboard.core import Change, MinimizerBlocked, ToolDef, TraceEvent, Trust, value_hash
-from switchboard.core.contracts.minimizer import MinimizerContract
+from leastctx.core import Change, MinimizerBlocked, ToolDef, TraceEvent, Trust, value_hash
+from leastctx.core.contracts.minimizer import MinimizerContract
 
 __all__ = ["MinimizerContract"]
 
