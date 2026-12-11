@@ -73,6 +73,8 @@ class SwitchboardHook(CustomLogger):
         store: InMemorySessionStore,
         sink: TraceSink,
         model_families: Mapping[str, str],
+        *,
+        salt: bytes,
     ) -> None:
         super().__init__()
         self.router = router
@@ -80,6 +82,7 @@ class SwitchboardHook(CustomLogger):
         self.store = store
         self.sink = sink
         self.model_families = model_families
+        self.salt = salt
 
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
@@ -101,7 +104,7 @@ class SwitchboardHook(CustomLogger):
     ) -> dict[str, Any]:
         if call_type not in ROUTED_CALL_TYPES:
             return data
-        sid = session_id_for(data, headers)
+        sid = session_id_for(data, headers, self.salt)
         session = self.store.get(sid)
         data["litellm_session_id"] = sid
 

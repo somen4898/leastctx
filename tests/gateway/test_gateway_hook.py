@@ -27,6 +27,7 @@ from switchboard.tools.selector import ProviderToolSelector
 
 HAIKU = "anthropic/claude-haiku-4-5"
 GPT = "openai/gpt-5.4"
+SALT = b"x" * 32
 HEADERS = {"x-switchboard-session": "sess-1"}
 
 
@@ -62,7 +63,7 @@ def _make(tiers: dict[str, str], stubs: dict[str, str]) -> tuple[SwitchboardHook
     router = TieredRouter(config, classify=lambda req: stubs[last_user_text(req)])  # type: ignore[arg-type,return-value]
     families = {model: search_family(model) for model in tiers.values()}
     hook = SwitchboardHook(
-        router, ProviderToolSelector(config), InMemorySessionStore(), sink, families
+        router, ProviderToolSelector(config), InMemorySessionStore(), sink, families, salt=SALT
     )
     return hook, sink
 

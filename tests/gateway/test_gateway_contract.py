@@ -51,6 +51,7 @@ def client(
             }
         )
     )
+    monkeypatch.setenv("SWITCHBOARD_CONFIG_DIR", str(tmp_path / "sbconfig"))
     monkeypatch.setenv("SWITCHBOARD_CONFIG", str(cfg_path))
     monkeypatch.setenv("SWITCHBOARD_TRACE", str(trace_path))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-dummy")

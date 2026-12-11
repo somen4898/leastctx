@@ -1,12 +1,13 @@
-import hashlib
 import json
 from collections.abc import Mapping
 from typing import Any
 
+from switchboard.core.hashing import value_hash
+
 SESSION_HEADER = "x-switchboard-session"
 
 
-def session_id_for(body: Mapping[str, Any], headers: Mapping[str, str]) -> str:
+def session_id_for(body: Mapping[str, Any], headers: Mapping[str, str], salt: bytes) -> str:
     for key, value in headers.items():
         if key.lower() == SESSION_HEADER and value:
             return value
@@ -26,7 +27,7 @@ def session_id_for(body: Mapping[str, Any], headers: Mapping[str, str]) -> str:
     if body.get("system"):
         parts.append(_normalise(body["system"]))
     payload = json.dumps(parts, sort_keys=True)
-    return "d-" + hashlib.sha256(payload.encode()).hexdigest()[:32]
+    return "d-" + value_hash(payload, salt)[:32]
 
 
 def _normalise(content: Any) -> Any:
