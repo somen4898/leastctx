@@ -5,8 +5,7 @@ of percent-decoding) and spans are mapped back to the original string.
 
 Phones need a phone-like cue: a leading ``+``, a parenthesised area code, separated digit
 groups, or a keyword such as "call" or "tel". Bare unformatted digit runs are NOT phones
-(a 13-19 digit run that passes Luhn is still a card). The one fail-safe: a run of 13 or more
-digits that has separators and matches no other shape is emitted as a phone.
+(a 13-19 digit run that passes Luhn is still a card).
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ import re
 import unicodedata
 from bisect import bisect_right
 from dataclasses import dataclass
-from itertools import accumulate
 
 from switchboard.core import SensitiveDataType
 
@@ -86,7 +84,6 @@ _PHONE_CUE_RE = re.compile(
     r"\b(?:phone|tel|mobile|cell|call|sms|whatsapp|fax)\b[^\w+(]{0,3}(?P<num>\+?[\d ().-]{6,}\d)",
     re.IGNORECASE,
 )
-_PHONE_RUN_RE = re.compile(r"(?<![\w+])\+?\d[\d ().-]{5,}\d(?!\w)")
 _STREET_RE = re.compile(
     r"\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,3}"
     r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way)\b\.?"
@@ -111,7 +108,6 @@ def luhn(digits: str) -> bool:
 
 _PHONE_DIGITS = (7, 15)
 _CARD_DIGITS = (13, 19)
-_FAILSAFE_DIGITS = 13
 
 
 def _rescan(
@@ -172,16 +168,6 @@ def _phone_spans(text: str) -> list[tuple[int, int]]:
             start += 1
         if lo <= len(_digits(text[start:end])) <= hi:
             found.append((start, end))
-    shapes = sorted(set(found))
-    starts = [a for a, _ in shapes]
-    reach = list(accumulate((b for _, b in shapes), max))  # furthest end among spans[:i]
-    for m in _PHONE_RUN_RE.finditer(text):
-        run = m.group()
-        if len(_digits(run)) >= _FAILSAFE_DIGITS and any(c in " ().-" for c in run):
-            i = bisect_right(starts, m.start())
-            inside = i < len(starts) and starts[i] < m.end()
-            if not inside and not (i and reach[i - 1] > m.start()):
-                found.append(m.span())
     return found
 
 

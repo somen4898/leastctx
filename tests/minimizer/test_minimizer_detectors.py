@@ -166,11 +166,8 @@ def test_two_phones_in_one_run_are_both_found() -> None:
     assert not any(c.isdigit() for c in _left_over(text))
 
 
-def test_long_digit_run_failing_every_filter_is_phone() -> None:
-    text = "ref 1234 5678 9012 3456 7890 end"
-    (d,) = detect(text)
-    assert d.data_type == "phone"
-    assert text[d.start : d.end] == "1234 5678 9012 3456 7890"
+def test_long_separated_digit_run_without_cue_is_not_phone() -> None:
+    assert detect("100 200 300 400 500 600 700") == []
 
 
 def test_email_scan_is_linear() -> None:
