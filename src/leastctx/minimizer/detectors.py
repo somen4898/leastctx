@@ -94,16 +94,12 @@ def _digits(s: str) -> str:
     return "".join(c for c in s if c.isdigit())
 
 
+_LUHN_DOUBLED = (0, 2, 4, 6, 8, 1, 3, 5, 7, 9)
+
+
 def luhn(digits: str) -> bool:
-    total = 0
-    for i, ch in enumerate(reversed(digits)):
-        n = int(ch)
-        if i % 2:
-            n *= 2
-            if n > 9:
-                n -= 9
-        total += n
-    return total % 10 == 0
+    doubled = map(_LUHN_DOUBLED.__getitem__, map(int, digits[-2::-2]))
+    return (sum(map(int, digits[-1::-2])) + sum(doubled)) % 10 == 0
 
 
 _PHONE_DIGITS = (7, 15)
@@ -115,23 +111,22 @@ def _rescan(
 ) -> list[tuple[int, int]]:
     """Valid sub-windows of a failed candidate, starting at digit groups, longest first."""
     lo, hi = bounds
-    groups = [m.span() for m in re.finditer(r"\d+", text[start:end])]
-    groups = [(start + a, start + b) for a, b in groups]
+    groups = [(start + m.start(), start + m.end()) for m in re.finditer(r"\d+", text[start:end])]
+    digits = "".join(text[a:b] for a, b in groups)
+    offsets = [0]  # where each group's digits begin in ``digits``
+    for a, b in groups:
+        offsets.append(offsets[-1] + b - a)
     found: list[tuple[int, int]] = []
     i = 0
     while i < len(groups):
-        total = 0
-        reach: list[tuple[int, int]] = []  # (group index, digits) for windows within hi
-        for j in range(i, len(groups)):
-            total += groups[j][1] - groups[j][0]
-            if total > hi:
-                break
-            reach.append((j, total))
+        first = offsets[i]
+        j = bisect_right(offsets, first + hi, i + 1) - 2  # last group still within hi
         hit = None
-        for j, n in reversed(reach):
-            if n >= lo and (not check_luhn or luhn(_digits(text[groups[i][0] : groups[j][1]]))):
+        while j >= i and offsets[j + 1] - first >= lo:
+            if not check_luhn or luhn(digits[first : offsets[j + 1]]):
                 hit = j
                 break
+            j -= 1
         if hit is None:
             i += 1
         else:
