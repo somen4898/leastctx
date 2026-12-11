@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-import logging
+import sys
 from collections.abc import Mapping
 from typing import Any
 
@@ -22,7 +22,20 @@ from switchboard.tools.selector import stored_plan
 CHAT_CALL_TYPES = ("completion", "acompletion")
 ROUTED_CALL_TYPES = (*CHAT_CALL_TYPES, "anthropic_messages")
 
-logger = logging.getLogger("switchboard.gateway")
+_WARNED: set[str] = set()
+
+
+def warn_once(kind: str, message: str) -> None:
+    """Print a gateway warning line to stderr, once per process per kind."""
+    if kind in _WARNED:
+        return
+    _WARNED.add(kind)
+    print(f"switchboard gateway: warning: {message}", file=sys.stderr)
+
+
+def reset_warnings() -> None:
+    """Forget which warnings were printed (tests only)."""
+    _WARNED.clear()
 
 
 def _number(value: Any) -> float:
@@ -200,28 +213,33 @@ class SwitchboardHook(CustomLogger):
     ) -> None:
         known = {tool_name(d) for d in stored}
         new = [t for t in tools if _any_name(t) not in known]
-        appended = plan.mode == "native"
-        if appended:
+        native = plan.mode == "native"
+        if native:
             stored.extend(copy.deepcopy(t) for t in new if _is_function_tool(t))
         reported: list[str] = session.extra.setdefault("reported_unplanned", {}).setdefault(
             family, []
         )
-        names = sorted({_any_name(t) for t in new} - set(reported))
+        appendable = {_any_name(t): native and _is_function_tool(t) for t in new}
+        names = sorted(set(appendable) - set(reported))
         if not names:
             return
         reported.extend(names)
-        if not appended and not session.extra.get("unplanned_warned"):
-            session.extra["unplanned_warned"] = True
-            logger.warning(
-                "%d tool(s) appeared after the tool plan was fixed and stay hidden "
-                "until a new session",
-                len(names),
-            )
+        hidden = sum(1 for n in names if not appendable[n])
         self._emit(
             session.session_id,
             "gateway.tools.unplanned",
-            {"family": family, "names": names, "appended": appended},
+            {"family": family, "names": names, "appended": hidden == 0},
         )
+        if hidden:
+            self._emit(
+                session.session_id,
+                "gateway.warning",
+                {"kind": "unplanned_tools_hidden", "count": hidden},
+            )
+            warn_once(
+                "unplanned_tools_hidden",
+                f"{hidden} tool(s) added mid-session stay hidden until a new session",
+            )
 
     def _emit(self, sid: str, stage: str, payload: Mapping[str, Any]) -> None:
         self.sink.emit(TraceEvent.now(sid, stage, payload))

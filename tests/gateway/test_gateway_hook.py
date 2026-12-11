@@ -20,6 +20,7 @@ from switchboard.core.hashing import value_hash
 from switchboard.core.sessions import InMemorySessionStore
 from switchboard.core.trace import TraceSink
 from switchboard.core.types import TraceEvent
+from switchboard.gateway.hook import reset_warnings
 from switchboard.gateway.providers import search_family
 from switchboard.gateway.session_id import session_id_for
 from switchboard.router.classify import last_user_text
@@ -293,7 +294,7 @@ def test_non_function_tool_mid_session_keeps_stored_plan(
     second = hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
     assert json.dumps(second["tools"]) == json.dumps(first["tools"])
     assert [e.payload for e in sink.of("gateway.tools.unplanned")] == [
-        {"family": "anthropic", "names": ["apply_patch"], "appended": True}
+        {"family": "anthropic", "names": ["apply_patch"], "appended": False}
     ]
     hook.prepare(_tool_result("hi", [*late, {"type": "web_search"}]), HEADERS, "acompletion")
     assert json.dumps(second["tools"]) == json.dumps(first["tools"])
@@ -350,3 +351,48 @@ def test_async_hook_uses_user_id_then_token_then_api_key() -> None:
 
 def _derived(hook: SwitchboardHook) -> str:
     return session_id_for(_user("hi"), {}, hook.salt)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_warning_flags() -> None:
+    reset_warnings()
+
+
+def test_hidden_tools_warning_trace_and_stderr_once(
+    simple_hook: tuple[SwitchboardHook, ListSink], capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    for extra in ("a", "b"):
+        late = [*_tools(25), {"type": "custom", "name": f"late_{extra}"}]
+        hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    assert [e.payload for e in sink.of("gateway.warning")] == [
+        {"kind": "unplanned_tools_hidden", "count": 1},
+        {"kind": "unplanned_tools_hidden", "count": 1},
+    ]
+    err = capsys.readouterr().err
+    assert err == (
+        "switchboard gateway: warning: 1 tool(s) added mid-session stay hidden "
+        "until a new session\n"
+    )
+
+
+def test_no_warning_when_tools_appended(
+    simple_hook: tuple[SwitchboardHook, ListSink], capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    hook.prepare(_tool_result("hi", [*_tools(25), _tool("late")]), HEADERS, "acompletion")
+    assert sink.of("gateway.warning") == []
+    assert capsys.readouterr().err == ""
+
+
+def test_mixed_late_tools_report_not_appended(
+    simple_hook: tuple[SwitchboardHook, ListSink],
+) -> None:
+    hook, sink = simple_hook
+    hook.prepare(_user("hi", _tools(25)), HEADERS, "acompletion")
+    late = [*_tools(25), _tool("late"), {"type": "custom", "name": "apply_patch"}]
+    hook.prepare(_tool_result("hi", late), HEADERS, "acompletion")
+    assert sink.of("gateway.tools.unplanned")[0].payload["appended"] is False
+    assert sink.of("gateway.warning")[0].payload == {"kind": "unplanned_tools_hidden", "count": 1}
