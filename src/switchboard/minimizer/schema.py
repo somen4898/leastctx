@@ -55,12 +55,7 @@ def _allows(schema: Mapping[str, Any], json_name: str) -> bool:
 
 
 def _matches(schema: Mapping[str, Any], value: Any) -> bool:
-    t = schema.get("type")
-    if t is None:
-        return True
-    names = [t] if isinstance(t, str) else t if isinstance(t, list) else []
-    name = json_type(value)
-    return name in names or (name == "integer" and "number" in names)
+    return _allows(schema, json_type(value))
 
 
 def _is_open(p: Mapping[str, Any]) -> bool:

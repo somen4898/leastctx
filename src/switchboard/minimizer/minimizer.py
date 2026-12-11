@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
@@ -16,9 +17,9 @@ from switchboard.core import (
     load_salt,
     value_hash,
 )
-from switchboard.minimizer.detectors import detect, full_match, generalize, truncate
-from switchboard.minimizer.fields import FieldPurpose, classify_field
-from switchboard.minimizer.policy import Policy, load_policy
+from switchboard.minimizer.detectors import Detection, detect, full_match, generalize, truncate
+from switchboard.minimizer.fields import FieldInfo, FieldPurpose, classify_field, number_hint
+from switchboard.minimizer.policy import Decision, Policy, load_policy
 from switchboard.minimizer.schema import item_schema, object_keys, required_keys, resolve
 
 if TYPE_CHECKING:
@@ -27,6 +28,8 @@ if TYPE_CHECKING:
 _REMOVED: Final = object()
 _MAX_FREE_TEXT_PASSES = 4
 _FIXED_VALUE_KEYWORDS = ("format", "pattern", "enum", "const")
+_CONSTANT_KEYWORDS = ("enum", "const")
+_REMOVE_REASON = "required field would be removed"
 
 
 def _escape(key: str) -> str:
@@ -72,10 +75,20 @@ class PolicyMinimizer:
         self, obj: Mapping[str, Any], resolved: Mapping[str, Any], path: str, run: _Run
     ) -> dict[str, Any]:
         required = required_keys(resolved)
+        props = resolved.get("properties")
         out: dict[str, Any] = {}
         for key, val in obj.items():
             child = f"{path}/{_escape(str(key))}"
             declared, sub = object_keys(resolved, key)
+            if not (isinstance(props, Mapping) and key in props):
+                found = detect(str(key))
+                if found:
+                    # A key that is itself sensitive never reaches a path or message.
+                    child = path
+                    if declared and self._key_dropped(found[0], str(key), path, run):
+                        if key in required:
+                            raise MinimizerBlocked(path, _REMOVE_REASON)
+                        continue
             if not declared:
                 raw = json.dumps(val, sort_keys=True, ensure_ascii=False, default=str)
                 self._record(run, child, "undeclared", "remove", "schema", raw)
@@ -83,19 +96,35 @@ class PolicyMinimizer:
             result = self._value(key, val, sub, child, run)
             if result is _REMOVED:
                 if key in required:
-                    raise MinimizerBlocked(child, "required field would be removed")
+                    raise MinimizerBlocked(child, _REMOVE_REASON)
                 continue
             out[key] = result
         return out
+
+    def _key_dropped(self, d: Detection, key: str, path: str, run: _Run) -> bool:
+        decision = self._policy.decide(run.trust, d.data_type, "other")
+        if decision.action != "keep":
+            self._record(run, path, d.data_type, "remove", d.detector, key)
+            return True
+        if decision.unsure:
+            self._record(run, path, d.data_type, "keep", d.detector, key)
+        return False
 
     def _array(
         self, name: str, items: list[Any], resolved: Mapping[str, Any], path: str, run: _Run
     ) -> list[Any]:
         out: list[Any] = []
+        seen: set[str] = set()
+        unique = resolved.get("uniqueItems") is True
         first_removed: str | None = None
         for i, item in enumerate(items):
             child = f"{path}/{i}"
             result = self._value(name, item, item_schema(resolved, i), child, run)
+            if result is not _REMOVED and unique:
+                canonical = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
+                if canonical in seen:
+                    result = _REMOVED
+                seen.add(canonical)
             if result is _REMOVED:
                 first_removed = first_removed or child
             else:
@@ -112,40 +141,103 @@ class PolicyMinimizer:
         if isinstance(val, (list, tuple)):
             return self._array(name, list(val), resolved, path, run)
         info = classify_field(name, resolved)
-        if info.purpose == "free_text" and isinstance(val, str):
-            return self._free_text(val, path, run)
-        return self._leaf(
-            val, info.purpose, info.data_type, f"field:{info.source}", resolved, path, run
-        )
+        if isinstance(val, str):
+            return self._string(val, info, resolved, path, run)
+        if val is None or isinstance(val, bool):
+            return val
+        data_type = number_hint(info.data_type, val)
+        detector = f"field:{info.source}"
+        if data_type is None and isinstance(val, int):
+            matched = full_match(str(val))
+            if matched in ("credit_card", "us_ssn"):
+                data_type, detector = matched, f"regex:{matched}"
+        if data_type is None:
+            return val
+        return self._whole(val, info.purpose, data_type, detector, resolved, path, run)
 
-    def _free_text(self, text: str, path: str, run: _Run) -> str:
+    def _string(
+        self, val: str, info: FieldInfo, resolved: Mapping[str, Any], path: str, run: _Run
+    ) -> Any:
+        data_type = None if info.purpose == "free_text" else info.data_type or full_match(val)
+        detector = f"field:{info.source}" if info.data_type else f"regex:{data_type}"
+        if any(k in resolved for k in _CONSTANT_KEYWORDS):
+            if data_type is None:
+                return val
+            return self._whole(val, info.purpose, data_type, detector, resolved, path, run)
+        logged: str | None = None
+        if data_type is not None:
+            decision = self._policy.decide(run.trust, data_type, info.purpose)
+            if decision.action != "keep":
+                return self._whole(val, info.purpose, data_type, detector, resolved, path, run)
+            if decision.unsure:
+                self._record(run, path, data_type, "keep", detector, val)
+                logged = data_type
+        edited = self._free_text(val, info.purpose, logged, path, run)
+        return self._checked(edited, val, resolved)
+
+    def _checked(self, new: str, old: str, resolved: Mapping[str, Any]) -> Any:
+        """``new`` if it still satisfies the schema constraints an edit can break, else removed."""
+        if new == old:
+            return new
+        if "format" in resolved:
+            return _REMOVED
+        min_length = resolved.get("minLength")
+        if isinstance(min_length, int) and len(new) < min_length:
+            return _REMOVED
+        pattern = resolved.get("pattern")
+        if isinstance(pattern, str):
+            try:
+                if re.search(pattern, new) is None:
+                    return _REMOVED
+            except re.error:
+                return _REMOVED
+        return new
+
+    def _free_text(
+        self, text: str, purpose: FieldPurpose, logged: str | None, path: str, run: _Run
+    ) -> str:
         keeps: list[tuple[str, str, str]] = []
+        edited = False
         for _ in range(_MAX_FREE_TEXT_PASSES):
-            text, edited, keeps = self._free_text_pass(text, path, run)
+            text, edited, keeps = self._free_text_pass(text, purpose, logged, False, path, run)
             if not edited:
                 break
+        if edited:  # no fixed point yet: one last pass that can only remove
+            text, _, keeps = self._free_text_pass(text, purpose, logged, True, path, run)
         for data_type, detector, span in keeps:
             self._record(run, path, data_type, "keep", detector, span)
         return text
 
     def _free_text_pass(
-        self, text: str, path: str, run: _Run
+        self,
+        text: str,
+        purpose: FieldPurpose,
+        logged: str | None,
+        force_remove: bool,
+        path: str,
+        run: _Run,
     ) -> tuple[str, bool, list[tuple[str, str, str]]]:
         pieces: list[str] = []
         keeps: list[tuple[str, str, str]] = []
         cursor = 0
         edited = False
+        whole = (len(text) - len(text.lstrip()), len(text.rstrip()))
+        decisions: dict[str, Decision] = {}
         for d in detect(text):
             span = text[d.start : d.end]
-            decision = self._policy.decide(run.trust, d.data_type, "free_text")
+            decision = decisions.get(d.data_type)
+            if decision is None:
+                decision = decisions[d.data_type] = self._policy.decide(
+                    run.trust, d.data_type, purpose
+                )
             if decision.action == "keep":
-                if decision.unsure:
+                if decision.unsure and not (d.data_type == logged and (d.start, d.end) == whole):
                     keeps.append((d.data_type, d.detector, span))
                 continue
             replacement = None
-            if decision.action == "generalize":
+            if decision.action == "generalize" and not force_remove:
                 replacement = generalize(d.data_type, span)
-            elif decision.action == "truncate":
+            elif decision.action == "truncate" and not force_remove:
                 replacement = truncate(d.data_type, span)
             if replacement == span:
                 continue
@@ -158,23 +250,16 @@ class PolicyMinimizer:
         pieces.append(text[cursor:])
         return "".join(pieces), edited, keeps
 
-    def _leaf(
+    def _whole(
         self,
         val: Any,
         purpose: FieldPurpose,
-        data_type: str | None,
+        data_type: str,
         detector: str,
         resolved: Mapping[str, Any],
         path: str,
         run: _Run,
     ) -> Any:
-        if data_type is None:
-            if not isinstance(val, str):
-                return val
-            data_type = full_match(val)
-            if data_type is None:
-                return val
-            detector = f"regex:{data_type}"
         decision = self._policy.decide(run.trust, data_type, purpose)
         raw = val if isinstance(val, str) else str(val)
         if decision.action == "keep":
@@ -189,6 +274,12 @@ class PolicyMinimizer:
         ):
             transform = generalize if decision.action == "generalize" else truncate
             replacement = transform(data_type, val)
+        if (
+            replacement is not None
+            and replacement != val
+            and self._checked(replacement, val, resolved) is _REMOVED
+        ):
+            replacement = None
         if replacement is None:
             self._record(run, path, data_type, "remove", detector, raw)
             return _REMOVED

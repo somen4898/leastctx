@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 from typing import Any
 
 import jsonschema
@@ -350,5 +349,27 @@ def test_large_payload_speed_and_offsets() -> None:
     _validate(out, _schema(tool))
 
 
-def _iter_unused() -> Iterator[None]:  # pragma: no cover
-    yield None
+@pytest.mark.parametrize("blob", ["a1B2" * 12_500, "7" * 50_000, "a." * 25_000])
+def test_large_single_token_free_text_is_fast(blob: str) -> None:
+    t: ToolDef = {
+        "name": "t",
+        "inputSchema": {"type": "object", "properties": {"body": {"type": "string"}}},
+    }
+    M.minimize(t, {"body": blob}, "third_party")
+    start = time.perf_counter()
+    M.minimize(t, {"body": blob}, "third_party")
+    assert time.perf_counter() - start < 0.015
+
+
+def test_thousands_of_detections_are_fast() -> None:
+    t: ToolDef = {
+        "name": "t",
+        "inputSchema": {"type": "object", "properties": {"body": {"type": "string"}}},
+    }
+    body = " ".join(f"10.0.{i // 250}.{i % 250}" for i in range(2000))
+    M.minimize(t, {"body": body}, "third_party")
+    start = time.perf_counter()
+    out, changes = M.minimize(t, {"body": body}, "third_party")
+    assert time.perf_counter() - start < 0.015
+    assert len(changes) == 2000
+    assert out["body"].strip() == ""

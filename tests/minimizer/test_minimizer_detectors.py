@@ -187,3 +187,8 @@ def test_many_detections_are_fast() -> None:
     found = detect(text)
     assert time.perf_counter() - start < 0.015
     assert len(found) == 3000
+
+
+def test_uuid_tail_is_not_a_phone() -> None:
+    assert detect("id 123e4567-e89b-12d3-a456-426614174000") == []
+    assert _types("tel: 415-555-0134") == ["phone"]

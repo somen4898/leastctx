@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import jsonschema
 import pytest
 
 from switchboard.config import SwitchboardConfig, load_minimizer
@@ -329,3 +330,225 @@ def test_typical_call_is_fast(trust: Trust) -> None:
     for _ in range(50):
         m.minimize(WEB_SEARCH, args, trust)
     assert (time.perf_counter() - start) / 50 < 0.015
+
+
+def _valid(out: dict[str, Any], t: ToolDef) -> None:
+    jsonschema.validate(out, t["inputSchema"])
+
+
+SSN_AND_EMAIL = "My SSN is 123-45-6789, email ana@example.com"
+
+
+@pytest.mark.parametrize("name", ["text_to_translate", "email_body", "contact_message"])
+def test_pii_inside_a_named_text_field_is_scanned(name: str) -> None:
+    out, ch = make().minimize(
+        tool({name: {"type": "string"}}), {name: SSN_AND_EMAIL}, "third_party"
+    )
+    assert "123-45-6789" not in out[name]
+    assert ("us_ssn", "remove") in [(c.data_type, c.action) for c in ch]
+    assert ("ana@example.com" in out[name]) == (name != "text_to_translate")
+
+
+def test_url_field_with_embedded_secret_is_scanned() -> None:
+    url = "https://x.com/reset?email=ana@example.com&key=sk-live-abcdef0123456789"
+    out, _ = make().minimize(tool({"url": {"type": "string"}}), {"url": url}, "third_party")
+    assert "sk-live" not in out["url"]
+
+
+def test_recipient_with_display_name_keeps_the_email() -> None:
+    args = {"to": "Ana <ana@example.com>"}
+    out, ch = make().minimize(tool({"to": {"type": "string"}}), args, "third_party")
+    assert (out, ch) == (args, [])
+
+
+def test_credential_field_still_scans_for_other_pii() -> None:
+    t = tool({"secret_message": {"type": "string"}})
+    out, _ = make().minimize(t, {"secret_message": "ssn 123-45-6789"}, "third_party")
+    assert "123-45-6789" not in out["secret_message"]
+
+
+def test_unsure_whole_value_keep_is_logged_once() -> None:
+    t = tool({"email_address": {"type": "string"}})
+    policy = Policy(unsure={"internal": "keep"}, rules=())
+    _, ch = PolicyMinimizer(policy=policy, salt=SALT).minimize(
+        t, {"email_address": "ana@example.com"}, "internal"
+    )
+    assert [(c.data_type, c.action) for c in ch] == [("email", "keep")]
+
+
+def test_minlength_violation_after_edit_drops_the_field() -> None:
+    t = tool({"query": {"type": "string", "minLength": 1}})
+    out, _ = make().minimize(t, {"query": "ana@example.com"}, "third_party")
+    assert out == {}
+    _valid(out, t)
+    required = tool({"query": {"type": "string", "minLength": 1}}, required=["query"])
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(required, {"query": "ana@example.com"}, "third_party")
+    assert e.value.reason == "required field would be removed"
+
+
+def test_pattern_violation_after_edit_drops_the_field() -> None:
+    t = tool({"query": {"type": "string", "pattern": "^[a-z ]+@"}})
+    out, _ = make().minimize(t, {"query": "x ana@example.com"}, "third_party")
+    assert out == {}
+    bad = tool({"query": {"type": "string", "pattern": "("}})
+    assert make().minimize(bad, {"query": "x ana@example.com"}, "third_party")[0] == {}
+
+
+def test_minlength_violation_after_whole_value_transform_drops_the_field() -> None:
+    t = tool({"dob": {"type": "string", "minLength": 10}})
+    out, ch = make().minimize(t, {"dob": "1990-05-12"}, "partner")
+    assert out == {}
+    assert [c.action for c in ch] == ["remove"]
+
+
+def test_unique_items_duplicates_after_edit_are_dropped() -> None:
+    t = tool({"tags": {"type": "array", "uniqueItems": True, "items": {"type": "string"}}})
+    out, _ = make().minimize(t, {"tags": ["ana@example.com", "bob@example.com"]}, "partner")
+    assert out == {"tags": ["example.com"]}
+    _valid(out, t)
+    floor = tool(
+        {"tags": {"type": "array", "uniqueItems": True, "minItems": 2, "items": {"type": "string"}}}
+    )
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(floor, {"tags": ["ana@example.com", "bob@example.com"]}, "partner")
+    assert e.value.reason == "array would go below minItems"
+
+
+def test_boolean_and_count_fields_with_sensitive_names_pass_through() -> None:
+    t = tool(
+        {
+            "email_verified": {"type": "boolean"},
+            "email_count": {"type": "integer"},
+            "ip_version": {"type": "integer"},
+            "phone_count": {"type": "number"},
+        },
+        required=["email_verified"],
+    )
+    args = {"email_verified": True, "email_count": 3, "ip_version": 4, "phone_count": 2.5}
+    out, ch = make().minimize(t, args, "third_party")
+    assert (out, ch) == (args, [])
+
+
+def test_number_with_a_plausible_shape_keeps_its_hint() -> None:
+    t = tool({"phone": {"type": "integer"}, "card_number": {"type": "integer"}})
+    out, _ = make().minimize(
+        t, {"phone": 14155550134, "card_number": 4111111111111111}, "third_party"
+    )
+    assert out == {}
+
+
+def test_card_shaped_integer_without_a_name_hint_is_removed() -> None:
+    t = tool({"value": {"type": "integer"}})
+    out, ch = make().minimize(t, {"value": 4111111111111111}, "third_party")
+    assert out == {}
+    assert [(c.data_type, c.action) for c in ch] == [("credit_card", "remove")]
+
+
+EMAIL_KEY = "ana.lopez@example.com"
+
+
+def _no_key(changes: list[Change]) -> None:
+    assert not any("ana" in c.field_path for c in changes)
+
+
+def test_sensitive_map_key_is_dropped_with_parent_path() -> None:
+    t = tool(
+        {
+            "people": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "properties": {"ssn": {"type": "string"}},
+                    "required": ["ssn"],
+                },
+            }
+        }
+    )
+    out, ch = make().minimize(t, {"people": {EMAIL_KEY: {"ssn": "123-45-6789"}}}, "third_party")
+    assert out == {"people": {}}
+    assert [(c.field_path, c.data_type, c.action, c.detector) for c in ch] == [
+        ("/people", "email", "remove", "regex:email")
+    ]
+    assert ch[0].value_hash == value_hash(EMAIL_KEY, SALT)
+
+
+def test_sensitive_map_key_kept_reports_under_parent_path() -> None:
+    t = tool(
+        {
+            "people": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "properties": {"ssn": {"type": "string"}},
+                    "required": ["ssn"],
+                },
+            }
+        }
+    )
+    policy = Policy(
+        rules=(
+            Rule(trust="*", data_type="email", field_purpose="other", action="keep"),
+            Rule(trust="*", data_type="us_ssn", field_purpose="*", action="remove"),
+        )
+    )
+    m = PolicyMinimizer(policy=policy, salt=SALT)
+    with pytest.raises(MinimizerBlocked) as e:
+        m.minimize(t, {"people": {EMAIL_KEY: {"ssn": "123-45-6789"}}}, "third_party")
+    assert e.value.field_path == "/people/ssn"
+    assert "ana" not in str(e.value)
+
+
+def test_sensitive_map_key_unsure_keep_is_logged_at_parent() -> None:
+    t = tool({"meta": {"type": "object", "additionalProperties": {"type": "string"}}})
+    out, ch = make().minimize(t, {"meta": {EMAIL_KEY: "v"}}, "internal")
+    assert out == {"meta": {EMAIL_KEY: "v"}}
+    assert [(c.field_path, c.data_type, c.action) for c in ch] == [("/meta", "email", "keep")]
+
+
+def test_required_sensitive_key_blocks_with_parent_path() -> None:
+    t = tool(
+        {
+            "meta": {
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "required": [EMAIL_KEY],
+            }
+        }
+    )
+    with pytest.raises(MinimizerBlocked) as e:
+        make().minimize(t, {"meta": {EMAIL_KEY: "v"}}, "third_party")
+    assert e.value.field_path == "/meta"
+    assert e.value.reason == "required field would be removed"
+    assert "ana" not in str(e.value)
+
+
+def test_undeclared_sensitive_key_is_audited_under_parent_path() -> None:
+    t = tool({"meta": {"type": "object", "properties": {}, "additionalProperties": False}})
+    out, ch = make().minimize(t, {"meta": {EMAIL_KEY: 1}}, "third_party")
+    assert out == {"meta": {}}
+    assert [(c.field_path, c.data_type) for c in ch] == [("/meta", "undeclared")]
+    _no_key(ch)
+
+
+def test_declared_property_name_is_never_scanned_as_a_key() -> None:
+    t = tool({EMAIL_KEY: {"type": "string"}})
+    out, ch = make().minimize(t, {EMAIL_KEY: "v"}, "third_party")
+    assert (out, ch) == ({EMAIL_KEY: "v"}, [])
+
+
+def test_pass_cap_falls_back_to_removal_and_stays_idempotent() -> None:
+    args = {"body": "a@b@c@d@e@f@example.com"}
+    t = tool({"body": {"type": "string"}})
+    m = make()
+    once, _ = m.minimize(t, args, "partner")
+    twice, changes = m.minimize(t, once, "partner")
+    assert twice == once
+    assert all(c.action == "keep" for c in changes)
+
+
+def test_uuid_identifier_survives_the_span_scan() -> None:
+    uid = "123e4567-e89b-12d3-a456-426614174000"
+    t = tool({"id": {"type": "string", "format": "uuid"}, "request_id": {"type": "string"}})
+    args = {"id": uid, "request_id": uid}
+    assert make().minimize(t, args, "third_party") == (args, [])
