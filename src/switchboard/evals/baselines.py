@@ -70,7 +70,7 @@ def model_ladder(config: SwitchboardConfig, records: Sequence[EvalRecord]) -> li
     return sorted(costs, key=lambda m: (sum(costs[m]) / len(costs[m]), m))
 
 
-def build_baselines(ladder: Sequence[str], client_model: str, seed: int = 0) -> list[Pipeline]:
+def build_baselines(ladder: Sequence[str], seed: int = 0) -> list[Pipeline]:
     if not ladder:
         raise ValueError("ladder must not be empty")
     selector = PassthroughToolSelector()

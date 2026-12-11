@@ -103,7 +103,7 @@ def test_model_ladder_cost_ties_break_by_name() -> None:
 
 
 def test_build_baselines_names() -> None:
-    pipelines = build_baselines(["cheap", "best"], "client")
+    pipelines = build_baselines(["cheap", "best"])
     assert [p.name for p in pipelines] == [
         "no-bundle",
         "always-cheap",
@@ -117,4 +117,4 @@ def test_build_baselines_names() -> None:
 
 def test_build_baselines_rejects_empty_ladder() -> None:
     with pytest.raises(ValueError):
-        build_baselines([], "client")
+        build_baselines([])
