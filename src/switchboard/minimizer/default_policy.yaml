@@ -1,0 +1,25 @@
+# First matching row wins. "*" matches anything. No match -> `unsure` for that trust level.
+# data_type values: switchboard.core.SENSITIVE_DATA_TYPES.
+unsure: {internal: keep, partner: remove, third_party: remove}
+rules:
+  - {trust: "*",         data_type: secret,         field_purpose: credential, action: keep}
+  - {trust: "*",         data_type: secret,         field_purpose: "*",        action: remove}
+  - {trust: "*",         data_type: email,          field_purpose: recipient,  action: keep}
+  - {trust: "*",         data_type: phone,          field_purpose: recipient,  action: keep}
+  - {trust: "*",         data_type: email,          field_purpose: contact,    action: keep}
+  - {trust: "*",         data_type: phone,          field_purpose: contact,    action: keep}
+  - {trust: internal,    data_type: street_address, field_purpose: contact,    action: keep}
+  - {trust: partner,     data_type: street_address, field_purpose: contact,    action: keep}
+  - {trust: internal,    data_type: us_ssn,         field_purpose: identifier, action: keep}
+  - {trust: internal,    data_type: credit_card,    field_purpose: free_text,  action: truncate}
+  - {trust: internal,    data_type: us_ssn,         field_purpose: free_text,  action: truncate}
+  - {trust: partner,     data_type: date_of_birth,  field_purpose: "*",        action: generalize}
+  - {trust: partner,     data_type: email,          field_purpose: free_text,  action: generalize}
+  - {trust: partner,     data_type: phone,          field_purpose: free_text,  action: truncate}
+  - {trust: partner,     data_type: credit_card,    field_purpose: free_text,  action: truncate}
+  - {trust: third_party, data_type: email,          field_purpose: free_text,  action: remove}
+  - {trust: third_party, data_type: date_of_birth,  field_purpose: "*",        action: remove}
+  - {trust: partner,     data_type: credit_card,    field_purpose: "*",        action: remove}
+  - {trust: third_party, data_type: credit_card,    field_purpose: "*",        action: remove}
+  - {trust: partner,     data_type: us_ssn,         field_purpose: "*",        action: remove}
+  - {trust: third_party, data_type: us_ssn,         field_purpose: "*",        action: remove}
