@@ -1,0 +1,1 @@
+"""Switchboard MCP proxy."""
