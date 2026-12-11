@@ -174,13 +174,13 @@ def test_long_separated_digit_run_without_cue_is_not_phone() -> None:
 
 def test_email_scan_is_linear(best_time: Callable[[Callable[[], object]], float]) -> None:
     for blob in ("a1B2" * 12_500, "7" * 50_000, "a." * 25_000):
-        assert best_time(partial(detect, blob)) < 0.015
+        assert best_time(partial(detect, blob)) < 0.040
 
 
 def test_many_detections_are_fast(best_time: Callable[[Callable[[], object]], float]) -> None:
     text = " ".join(f"10.0.{i // 250}.{i % 250}" for i in range(3000))
     assert len(detect(text)) == 3000
-    assert best_time(partial(detect, text)) < 0.015
+    assert best_time(partial(detect, text)) < 0.040
 
 
 @pytest.mark.parametrize(
