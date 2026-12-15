@@ -10,9 +10,9 @@ from urllib.parse import unquote
 
 import jsonschema
 
-from leastctx.core import IdentityMinimizer, MinimizerBlocked, ToolDef, Trust
-from leastctx.core.interfaces import Minimizer
-from leastctx.minimizer import PolicyMinimizer
+from withheld.core import IdentityMinimizer, MinimizerBlocked, ToolDef, Trust
+from withheld.core.interfaces import Minimizer
+from withheld.minimizer import PolicyMinimizer
 
 TRUSTS: tuple[Trust, ...] = ("partner", "third_party")
 LEAK = "call +1 415 555 1234 mail alice@example.com"

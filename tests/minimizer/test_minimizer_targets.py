@@ -9,10 +9,10 @@ from typing import Any
 import jsonschema
 import pytest
 
-from leastctx.core import MinimizerBlocked, ToolDef, Trust
-from leastctx.core.contracts._network import block_network
-from leastctx.core.contracts.minimizer import CASES, TRUST_LEVELS, WEB_SEARCH, leaves
-from leastctx.minimizer import PolicyMinimizer
+from withheld.core import MinimizerBlocked, ToolDef, Trust
+from withheld.core.contracts._network import block_network
+from withheld.core.contracts.minimizer import CASES, TRUST_LEVELS, WEB_SEARCH, leaves
+from withheld.minimizer import PolicyMinimizer
 
 M = PolicyMinimizer(salt=b"\x00" * 32)
 
@@ -415,7 +415,7 @@ _ADVERSARIAL = [
 def test_detector_regexes_linear_on_adversarial_input(
     unit: str, best_time: Callable[[Callable[[], object]], float]
 ) -> None:
-    from leastctx.minimizer.detectors import detect
+    from withheld.minimizer.detectors import detect
 
     blob = unit * (20_000 // len(unit))
     assert best_time(partial(detect, blob)) < 0.100

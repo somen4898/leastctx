@@ -2265,7 +2265,7 @@ wheels = [
 ]
 
 [[package]]
-name = "leastctx"
+name = "withheld"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
@@ -2295,7 +2295,7 @@ testing = [
 [package.dev-dependencies]
 dev = [
     { name = "jsonschema" },
-    { name = "leastctx", extra = ["evals", "gateway", "mcp"] },
+    { name = "withheld", extra = ["evals", "gateway", "mcp"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
@@ -2320,7 +2320,7 @@ provides-extras = ["gateway", "mcp", "evals", "presidio", "testing"]
 [package.metadata.requires-dev]
 dev = [
     { name = "jsonschema", specifier = ">=4.20" },
-    { name = "leastctx", extras = ["gateway", "mcp", "evals"] },
+    { name = "withheld", extras = ["gateway", "mcp", "evals"] },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },

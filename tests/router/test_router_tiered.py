@@ -6,18 +6,18 @@ import pytest
 
 pytest.importorskip("litellm")
 
-from leastctx.config.registry import load_router
-from leastctx.config.schema import LeastctxConfig
-from leastctx.core.contracts.router import RouterContract
-from leastctx.core.interfaces import Router
-from leastctx.core.types import ChatRequest, ModelChoice, Session, Tier
-from leastctx.router.classify import (
+from withheld.config.registry import load_router
+from withheld.config.schema import WithheldConfig
+from withheld.core.contracts.router import RouterContract
+from withheld.core.interfaces import Router
+from withheld.core.types import ChatRequest, ModelChoice, Session, Tier
+from withheld.router.classify import (
     Classifier,
     last_user_text,
     litellm_heuristic_classifier,
     system_text,
 )
-from leastctx.router.tiered import TieredRouter
+from withheld.router.tiered import TieredRouter
 
 FULL_TIERS = {
     "simple": "model-small",
@@ -28,8 +28,8 @@ FULL_TIERS = {
 FOUR_MODELS = {"simple": "m-s", "medium": "m-m", "complex": "m-c", "reasoning": "m-r"}
 
 
-def _config(tiers: dict[str, str]) -> LeastctxConfig:
-    return LeastctxConfig.model_validate({"router": {"tiers": tiers}})
+def _config(tiers: dict[str, str]) -> WithheldConfig:
+    return WithheldConfig.model_validate({"router": {"tiers": tiers}})
 
 
 def _stub(mapping: dict[str, Tier]) -> Classifier:
@@ -138,7 +138,7 @@ def test_does_not_mutate_session() -> None:
 
 def test_empty_tiers_raises() -> None:
     with pytest.raises(ValueError, match=r"router\.tiers is empty"):
-        TieredRouter(LeastctxConfig())
+        TieredRouter(WithheldConfig())
 
 
 def test_loads_via_registry_with_config() -> None:
@@ -153,7 +153,7 @@ def test_classifier_built_lazily_once(monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append(1)
         return lambda request: "simple"
 
-    monkeypatch.setattr("leastctx.router.tiered.litellm_heuristic_classifier", factory)
+    monkeypatch.setattr("withheld.router.tiered.litellm_heuristic_classifier", factory)
     router = TieredRouter(_config(FOUR_MODELS))
     assert calls == []
     router.pick(_user("a"), _session())

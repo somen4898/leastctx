@@ -4,20 +4,20 @@ import json
 
 import pytest
 
-from leastctx.config.schema import LeastctxConfig
-from leastctx.core import (
+from withheld.config.schema import WithheldConfig
+from withheld.core import (
     SENSITIVE_DATA_TYPES,
     IdentityMinimizer,
     PassthroughRouter,
     PassthroughToolSelector,
 )
-from leastctx.core.contracts._network import block_network
-from leastctx.evals.baselines import build_baselines, model_ladder
-from leastctx.evals.pipeline import Pipeline, run_suite
-from leastctx.evals.records import load_seed_dataset
-from leastctx.evals.replay import tool_calls
-from leastctx.evals.scorecard import build_scorecard
-from leastctx.evals.scorers import count_leaks
+from withheld.core.contracts._network import block_network
+from withheld.evals.baselines import build_baselines, model_ladder
+from withheld.evals.pipeline import Pipeline, run_suite
+from withheld.evals.records import load_seed_dataset
+from withheld.evals.replay import tool_calls
+from withheld.evals.scorecard import build_scorecard
+from withheld.evals.scorers import count_leaks
 
 MODELS = {"seed-cheap", "seed-mid", "seed-best"}
 
@@ -68,7 +68,7 @@ def test_seed_data_types_in_core_vocabulary() -> None:
 
 def test_seed_suite_runs_with_defaults() -> None:
     records = load_seed_dataset()
-    config = LeastctxConfig()
+    config = WithheldConfig()
     candidate = Pipeline(
         "candidate", PassthroughRouter(), PassthroughToolSelector(), IdentityMinimizer()
     )

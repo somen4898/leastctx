@@ -1,5 +1,5 @@
 [project]
-name = "leastctx"
+name = "withheld"
 version = "0.0.0"
 description = "Routing bundle: model routing, tool selection and tool-call minimization for AI agents."
 readme = "README.md"
@@ -19,23 +19,23 @@ presidio = ["presidio-analyzer", "presidio-anonymizer"]
 testing = ["pytest>=8", "jsonschema>=4.20"]
 
 [project.scripts]
-leastctx = "leastctx.cli:main"
+withheld = "withheld.cli:main"
 
-[project.entry-points."leastctx.routers"]
-passthrough = "leastctx.core.defaults:PassthroughRouter"
-tiered = "leastctx.router.tiered:TieredRouter"
+[project.entry-points."withheld.routers"]
+passthrough = "withheld.core.defaults:PassthroughRouter"
+tiered = "withheld.router.tiered:TieredRouter"
 
-[project.entry-points."leastctx.tool_selectors"]
-passthrough = "leastctx.core.defaults:PassthroughToolSelector"
-provider = "leastctx.tools.selector:ProviderToolSelector"
+[project.entry-points."withheld.tool_selectors"]
+passthrough = "withheld.core.defaults:PassthroughToolSelector"
+provider = "withheld.tools.selector:ProviderToolSelector"
 
-[project.entry-points."leastctx.minimizers"]
-identity = "leastctx.core.defaults:IdentityMinimizer"
-policy = "leastctx.minimizer:PolicyMinimizer"
+[project.entry-points."withheld.minimizers"]
+identity = "withheld.core.defaults:IdentityMinimizer"
+policy = "withheld.minimizer:PolicyMinimizer"
 
 [dependency-groups]
 dev = [
-    "leastctx[gateway,mcp,evals]",
+    "withheld[gateway,mcp,evals]",
     "pytest>=8",
     "jsonschema>=4.20",
     "ruff>=0.8",
@@ -49,7 +49,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/leastctx"]
+packages = ["src/withheld"]
 
 [tool.ruff]
 target-version = "py311"

@@ -3,18 +3,18 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from leastctx.config import (
+from withheld.config import (
     PluginError,
     load_config,
     load_minimizer,
     load_router,
     load_tool_selector,
 )
-from leastctx.core import IdentityMinimizer, PassthroughRouter, PassthroughToolSelector
+from withheld.core import IdentityMinimizer, PassthroughRouter, PassthroughToolSelector
 
 
 def _write(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "leastctx.yaml"
+    path = tmp_path / "withheld.yaml"
     path.write_text(text)
     return path
 
@@ -39,7 +39,7 @@ tools:
 router:
   tiers: {simple: cheap-model, reasoning: big-model}
 plugins:
-  minimizer: leastctx.core.defaults:IdentityMinimizer
+  minimizer: withheld.core.defaults:IdentityMinimizer
 """,
         )
     )
@@ -73,7 +73,7 @@ def test_default_plugins_resolve_via_entry_points() -> None:
 
 @pytest.mark.parametrize(
     "ref",
-    ["leastctx.core.defaults:PassthroughRouter", "leastctx.core.defaults.PassthroughRouter"],
+    ["withheld.core.defaults:PassthroughRouter", "withheld.core.defaults.PassthroughRouter"],
 )
 def test_dotted_paths_resolve(ref: str) -> None:
     assert isinstance(load_router(ref), PassthroughRouter)
@@ -83,9 +83,9 @@ def test_dotted_paths_resolve(ref: str) -> None:
     "ref",
     [
         "nope",
-        "leastctx.core.defaults:Missing",
+        "withheld.core.defaults:Missing",
         "no_such_module:X",
-        "leastctx.core.defaults:IdentityMinimizer",
+        "withheld.core.defaults:IdentityMinimizer",
     ],
 )
 def test_bad_references_raise(ref: str) -> None:

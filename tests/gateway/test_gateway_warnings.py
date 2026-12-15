@@ -13,17 +13,17 @@ with warnings.catch_warnings():
     warnings.filterwarnings(
         "ignore", message=r".*using the `ReadOnly` qualifier", category=UserWarning
     )
-    from leastctx.gateway.hook import reset_warnings
+    from withheld.gateway.hook import reset_warnings
 
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path / "sbconfig"))
+    monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path / "sbconfig"))
     reset_warnings()
 
 
 def _config(tmp_path: Path, selector: str) -> Path:
-    path = tmp_path / "leastctx.yaml"
+    path = tmp_path / "withheld.yaml"
     path.write_text(
         yaml.safe_dump(
             {
@@ -37,9 +37,9 @@ def _config(tmp_path: Path, selector: str) -> Path:
 
 def _entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     # entry builds its module-level hook at import, so it needs a valid config first.
-    monkeypatch.setenv("LEASTCTX_CONFIG", str(_config(tmp_path, "provider")))
-    monkeypatch.setenv("LEASTCTX_TRACE", str(tmp_path / "import-trace.jsonl"))
-    from leastctx.gateway import entry
+    monkeypatch.setenv("WITHHELD_CONFIG", str(_config(tmp_path, "provider")))
+    monkeypatch.setenv("WITHHELD_TRACE", str(tmp_path / "import-trace.jsonl"))
+    from withheld.gateway import entry
 
     importlib.reload(entry)
     reset_warnings()
@@ -58,7 +58,7 @@ def test_fallback_selector_warns_to_trace_and_stderr_once(
     entry = _entry(tmp_path, monkeypatch)
     capsys.readouterr()
     cfg, trace = (
-        _config(tmp_path, "leastctx.tools.selector:FallbackToolSelector"),
+        _config(tmp_path, "withheld.tools.selector:FallbackToolSelector"),
         tmp_path / "trace.jsonl",
     )
     entry.build_hook(cfg, trace)
@@ -69,7 +69,7 @@ def test_fallback_selector_warns_to_trace_and_stderr_once(
     assert warnings_[0]["payload"] == {"kind": "experimental_fallback_selector"}
     err = capsys.readouterr().err
     assert err == (
-        "leastctx gateway: warning: the fallback tool selector is experimental and needs "
+        "withheld gateway: warning: the fallback tool selector is experimental and needs "
         "an MCP proxy that serves search_tools and call_tool; the gateway does not execute "
         "them\n"
     )

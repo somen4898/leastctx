@@ -1,4 +1,4 @@
-# leastctx design
+# withheld design
 
 *Sections 1–9 are the short read; the appendix holds the interfaces, data formats and targets.
 Research behind it: [`research.md`](research.md).*
@@ -40,12 +40,12 @@ Every part is a plug-in. The defaults are free; paid routers and services are op
 
 The agent changes two settings:
 
-- **Model URL → the gateway** (LiteLLM plus leastctx's hook). Model choice and tool-search setup happen here.
-- **MCP config → the proxy.** One command, `leastctx wrap mcp.json`, rewrites an existing config
-  (and `leastctx unwrap` restores it). Tool calls get minimized here before they reach the real tool.
+- **Model URL → the gateway** (LiteLLM plus withheld's hook). Model choice and tool-search setup happen here.
+- **MCP config → the proxy.** One command, `withheld wrap mcp.json`, rewrites an existing config
+  (and `withheld unwrap` restores it). Tool calls get minimized here before they reach the real tool.
 
 Python users can call the same pipeline as a library instead. A LangChain/LangGraph adapter is planned.
-One file, `leastctx.yaml`, configures everything.
+One file, `withheld.yaml`, configures everything.
 
 ## 4. The four parts
 
@@ -54,7 +54,7 @@ One file, `leastctx.yaml`, configures everything.
 - **Default:** a tiered router that uses the rule-based classifier from LiteLLM's "complexity router". It
   sorts each request into simple / medium / complex / reasoning and sends it to the model you assigned to
   that tier. The classifier uses simple rules, no API calls. Conversations stay on the same model.
-- **What leastctx adds:** a model may change only at a user message and only when the new tier is clearly
+- **What withheld adds:** a model may change only at a user message and only when the new tier is clearly
   different; plus the scoring that tells you if routing is paying off.
 - **Optional:** paid routers. OpenRouter Auto and Azure Model Router work through LiteLLM settings alone;
   Not Diamond would need a small adapter. LiteLLM's AI-based classifiers are also optional (they cost money
@@ -93,7 +93,7 @@ own definition:
 Example: an email address in the `to` field of a send-email tool stays. The same address inside the `query`
 of a third-party web search is removed.
 
-- **Trust levels:** internal, partner, third-party, set per tool in `leastctx.yaml`. Unlisted tools count
+- **Trust levels:** internal, partner, third-party, set per tool in `withheld.yaml`. Unlisted tools count
   as third-party.
 - **When unsure:** third-party tools — remove the data; internal tools — keep it and log it. Configurable.
 - **Detectors:** built-in rules by default. Presidio (a popular open-source PII detector, now community-run)
@@ -108,7 +108,7 @@ One run, one scorecard, three questions:
 
 - **Did it route well?** Right model for the request? Did it expose the tools the task needed, and not extras?
 - **What did it cost?** Real dollars per task including cache discounts, plus the bundle's own overhead
-  (LiteLLM already reports cost with the cache breakdown; leastctx reads it).
+  (LiteLLM already reports cost with the cache breakdown; withheld reads it).
 - **What leaked?** How often sensitive data reached a tool that shouldn't see it; whether minimized calls
   still do their job; and whether the routing choice itself hints at how sensitive a request was.
 
@@ -137,7 +137,7 @@ Planned, not yet built:
    records are marked, and startup warns that observe protects nothing.
 3. **Adopt command** — `wrap`/`unwrap` become `adopt` (report only), `adopt --apply` (writes files, observe by
    default) and `adopt --revert`; it asks for model tiers and tool trust levels (pre-filled from observe
-   records) and writes `leastctx.yaml`.
+   records) and writes `withheld.yaml`.
 4. **Golden examples** — a YAML file a team fills in: `input`, `expected_tools` with
    `match: subset | superset | strict`, `acceptable_models`, `sensitive_values` with the tools each may reach.
 5. **`check` command** — runs the golden examples with per-metric thresholds (defaults: ≥ 95% of needed tools
@@ -187,9 +187,9 @@ tool servers that need login (local and plain web servers only); a hosted servic
 
 ## Appendix — interfaces, formats and targets
 
-**Basics:** Python ≥ 3.11, package `leastctx`, `src/` layout:
+**Basics:** Python ≥ 3.11, package `withheld`, `src/` layout:
 `core/ config/ evals/ minimizer/ mcp_proxy/ gateway/ router/ tools/ adapters/ cli/`. Plug-ins register via
-Python entry points or a dotted path in `leastctx.yaml`.
+Python entry points or a dotted path in `withheld.yaml`.
 
 **Interfaces:**
 - `Router.pick(request, session) -> ModelChoice{model, tier, reason, pinned}`

@@ -7,12 +7,12 @@ from typing import Any
 import jsonschema
 import pytest
 
-from leastctx.config import LeastctxConfig, load_minimizer
-from leastctx.core import Change, MinimizerBlocked, ToolDef, Trust, value_hash
-from leastctx.core.contracts import MinimizerContract
-from leastctx.core.contracts.minimizer import SEND_EMAIL, WEB_SEARCH
-from leastctx.core.interfaces import Minimizer
-from leastctx.minimizer import Policy, PolicyError, PolicyMinimizer, Rule
+from withheld.config import WithheldConfig, load_minimizer
+from withheld.core import Change, MinimizerBlocked, ToolDef, Trust, value_hash
+from withheld.core.contracts import MinimizerContract
+from withheld.core.contracts.minimizer import SEND_EMAIL, WEB_SEARCH
+from withheld.core.interfaces import Minimizer
+from withheld.minimizer import Policy, PolicyError, PolicyMinimizer, Rule
 
 SALT = b"\x00" * 32
 
@@ -269,7 +269,7 @@ def test_policy_from_config(tmp_path: Path) -> None:
         "unsure: {internal: keep, partner: keep, third_party: keep}\n"
         "rules:\n  - {trust: '*', data_type: '*', field_purpose: '*', action: keep}\n"
     )
-    cfg = LeastctxConfig.model_validate({"minimizer": {"policy": str(custom)}})
+    cfg = WithheldConfig.model_validate({"minimizer": {"policy": str(custom)}})
     out, ch = PolicyMinimizer(cfg, salt=SALT).minimize(
         WEB_SEARCH, {"query": "ana@example.com"}, "third_party"
     )
@@ -278,13 +278,13 @@ def test_policy_from_config(tmp_path: Path) -> None:
 
 
 def test_bad_config_policy_raises(tmp_path: Path) -> None:
-    cfg = LeastctxConfig.model_validate({"minimizer": {"policy": str(tmp_path / "nope.yaml")}})
+    cfg = WithheldConfig.model_validate({"minimizer": {"policy": str(tmp_path / "nope.yaml")}})
     with pytest.raises(PolicyError):
         PolicyMinimizer(cfg, salt=SALT)
 
 
 def test_no_files_written_without_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path))
     out, ch = PolicyMinimizer().minimize(WEB_SEARCH, {"query": "weather in Paris"}, "third_party")
     assert (out, ch) == ({"query": "weather in Paris"}, [])
     assert list(tmp_path.iterdir()) == []
@@ -293,7 +293,7 @@ def test_no_files_written_without_changes(tmp_path: Path, monkeypatch: pytest.Mo
 def test_zero_arg_construction_uses_config_dir_salt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path))
     m = PolicyMinimizer()
     _, ch = m.minimize(WEB_SEARCH, {"query": "ana@example.com"}, "third_party")
     assert (tmp_path / "salt").exists()
@@ -305,13 +305,13 @@ def test_satisfies_protocol() -> None:
 
 
 def test_loadable_via_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path))
     assert isinstance(load_minimizer("policy"), PolicyMinimizer)
     custom = tmp_path / "keep.yaml"
     custom.write_text(
         "rules:\n  - {trust: '*', data_type: '*', field_purpose: '*', action: keep}\n"
     )
-    cfg = LeastctxConfig.model_validate({"minimizer": {"policy": str(custom)}})
+    cfg = WithheldConfig.model_validate({"minimizer": {"policy": str(custom)}})
     out, _ = load_minimizer("policy", cfg).minimize(
         WEB_SEARCH, {"query": "ana@example.com"}, "third_party"
     )

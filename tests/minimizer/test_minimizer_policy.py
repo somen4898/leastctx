@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from leastctx.core import SENSITIVE_DATA_TYPES, Trust
-from leastctx.minimizer.fields import FIELD_PURPOSES, FieldPurpose
-from leastctx.minimizer.policy import Decision, PolicyError, load_policy
+from withheld.core import SENSITIVE_DATA_TYPES, Trust
+from withheld.minimizer.fields import FIELD_PURPOSES, FieldPurpose
+from withheld.minimizer.policy import Decision, PolicyError, load_policy
 
 
 def test_default_has_about_20_rows() -> None:

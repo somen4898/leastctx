@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from leastctx.cli import main
-from leastctx.core.contracts._network import block_network
+from withheld.cli import main
+from withheld.core.contracts._network import block_network
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def _cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path / "sbconfig"))
+    monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path / "sbconfig"))
 
 
 def _card(out: Path) -> dict[str, Any]:
@@ -76,7 +76,7 @@ def test_eval_run_on_seed_writes_scorecard(
     out = tmp_path / "out"
     assert main(["eval", "run", "--out", str(out)]) == 0
     captured = capsys.readouterr()
-    assert captured.out.startswith("# leastctx eval scorecard")
+    assert captured.out.startswith("# withheld eval scorecard")
     assert (out / "scorecard.md").is_file()
     card = _card(out)
     assert card["candidate"]["name"] == "candidate"
@@ -102,7 +102,7 @@ def test_eval_run_bad_dataset_exit_2(tmp_path: Path, capsys: pytest.CaptureFixtu
 def test_eval_run_missing_dataset_exit_2(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["eval", "run", "--dataset", "nope.jsonl"]) == 2
     err = capsys.readouterr().err
-    assert err.startswith("leastctx eval:")
+    assert err.startswith("withheld eval:")
     assert "Traceback" not in err
 
 

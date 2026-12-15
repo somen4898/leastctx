@@ -17,11 +17,11 @@ from mcp_proxy_fakes import (
     make_fake_server,
 )
 
-from leastctx.config import LeastctxConfig, ToolConfig
-from leastctx.core import Minimizer, value_hash
-from leastctx.core.contracts._network import block_network
-from leastctx.mcp_proxy.middleware import BLOCKED_STAGE, TOOL_CALL_STAGE, MinimizingMiddleware
-from leastctx.mcp_proxy.server import build_proxy
+from withheld.config import ToolConfig, WithheldConfig
+from withheld.core import Minimizer, value_hash
+from withheld.core.contracts._network import block_network
+from withheld.mcp_proxy.middleware import BLOCKED_STAGE, TOOL_CALL_STAGE, MinimizingMiddleware
+from withheld.mcp_proxy.server import build_proxy
 
 pytestmark = pytest.mark.anyio
 
@@ -39,7 +39,7 @@ def anyio_backend() -> str:
 
 
 def _proxy(
-    minimizer: Minimizer, config: LeastctxConfig | None = None
+    minimizer: Minimizer, config: WithheldConfig | None = None
 ) -> tuple[fastmcp.FastMCP, ListSink, FakeState]:
     fake, state = make_fake_server()
     sink = ListSink()
@@ -47,7 +47,7 @@ def _proxy(
         fake,
         server="fake",
         minimizer=minimizer,
-        config=config or LeastctxConfig(),
+        config=config or WithheldConfig(),
         sink=sink,
     )
     return proxy, sink, state
@@ -149,10 +149,10 @@ async def test_trace_event_per_call() -> None:
 
 
 async def test_trust_uses_server_key() -> None:
-    both = LeastctxConfig(
+    both = WithheldConfig(
         tools={"fake/echo": ToolConfig(trust="internal"), "echo": ToolConfig(trust="partner")}
     )
-    only_bare = LeastctxConfig(tools={"echo": ToolConfig(trust="partner")})
+    only_bare = WithheldConfig(tools={"echo": ToolConfig(trust="partner")})
     trusts = []
     for config in (both, only_bare):
         proxy, sink, _ = _proxy(SchemaRecordingMinimizer(), config)
@@ -262,7 +262,7 @@ async def test_trace_write_failure_does_not_break_call(
         fake,
         server="fake",
         minimizer=SchemaRecordingMinimizer(),
-        config=LeastctxConfig(),
+        config=WithheldConfig(),
         sink=_RaisingSink(),
     )
     async with fastmcp.Client(proxy) as c:
@@ -271,7 +271,7 @@ async def test_trace_write_failure_does_not_break_call(
         with pytest.raises(ToolError, match="upstream exploded"):
             await c.call_tool("fail", {"x": "y"})
     err = capsys.readouterr().err
-    assert "leastctx: trace write failed (OSError)" in err
+    assert "withheld: trace write failed (OSError)" in err
     assert "ana@example.com" not in err
 
 

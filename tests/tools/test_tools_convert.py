@@ -1,7 +1,7 @@
 import pytest
 
-from leastctx.core.types import ToolDef
-from leastctx.tools.convert import openai_to_tooldef, tool_name, tooldef_to_openai
+from withheld.core.types import ToolDef
+from withheld.tools.convert import openai_to_tooldef, tool_name, tooldef_to_openai
 
 MCP_TOOL: ToolDef = {
     "name": "send_email",

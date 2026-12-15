@@ -1,11 +1,11 @@
-"""Every non-.py file under src/leastctx (policy YAML, seed JSONL, py.typed) is in the wheel."""
+"""Every non-.py file under src/withheld (policy YAML, seed JSONL, py.typed) is in the wheel."""
 
 import subprocess
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = ROOT / "src" / "leastctx"
+PACKAGE = ROOT / "src" / "withheld"
 SKIP_DIRS = {"__pycache__"}
 
 
@@ -22,5 +22,5 @@ def test_package_data_in_wheel(tmp_path: Path) -> None:
         for p in PACKAGE.rglob("*")
         if p.is_file() and p.suffix not in {".py", ".pyc"} and not SKIP_DIRS & set(p.parts)
     }
-    assert "leastctx/py.typed" in data
+    assert "withheld/py.typed" in data
     assert data - in_wheel == set()

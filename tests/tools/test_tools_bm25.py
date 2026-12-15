@@ -1,5 +1,5 @@
-from leastctx.core.types import ToolDef
-from leastctx.tools.bm25 import BM25Index
+from withheld.core.types import ToolDef
+from withheld.tools.bm25 import BM25Index
 
 
 def _tool(name: str, description: str, **props: str) -> ToolDef:

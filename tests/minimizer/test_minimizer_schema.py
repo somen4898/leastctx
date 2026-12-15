@@ -2,7 +2,7 @@ from typing import Any
 
 import jsonschema
 
-from leastctx.minimizer.schema import (
+from withheld.minimizer.schema import (
     item_schema,
     json_type,
     object_keys,

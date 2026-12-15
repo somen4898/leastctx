@@ -1,12 +1,12 @@
-# leastctx
+# withheld
 
 **Model routing, cache-safe tool selection, per-tool argument minimization and one eval scorecard for AI agents. Free by default, every part pluggable.**
 
-leastctx is an open-source Python bundle that sits between an AI agent and the models and tools it uses. It picks a model per conversation (by configuring [LiteLLM](https://github.com/BerriAI/litellm) rather than shipping another router), shows the model only the tools it needs without breaking the provider's prompt cache (by switching on the providers' own tool search rather than filtering the tool list), and strips every tool call down to the data that tool needs (by reading the tool's own JSON Schema, not only by scanning for PII patterns). One eval run then scores routing quality, cost and privacy leakage side by side, against fixed baselines, so any savings claim comes with a comparison.
+withheld is an open-source Python bundle that sits between an AI agent and the models and tools it uses. It picks a model per conversation (by configuring [LiteLLM](https://github.com/BerriAI/litellm) rather than shipping another router), shows the model only the tools it needs without breaking the provider's prompt cache (by switching on the providers' own tool search rather than filtering the tool list), and strips every tool call down to the data that tool needs (by reading the tool's own JSON Schema, not only by scanning for PII patterns). One eval run then scores routing quality, cost and privacy leakage side by side, against fixed baselines, so any savings claim comes with a comparison.
 
 ### What it does
 
-- **Model routing via LiteLLM.** LiteLLM's offline heuristic complexity classifier sorts a conversation into a tier (simple, medium, complex, reasoning) and you assign a model to each tier. leastctx adds one rule: the model is pinned for the conversation and may change only at a new user message.
+- **Model routing via LiteLLM.** LiteLLM's offline heuristic complexity classifier sorts a conversation into a tier (simple, medium, complex, reasoning) and you assign a model to each tier. withheld adds one rule: the model is pinned for the conversation and may change only at a new user message.
 - **Cache-safe tool selection.** Large tool sets go to the provider's native tool search (Anthropic, OpenAI): every tool is sent with `defer_loading: true` and the model searches for what it needs. The tool list is planned once per session and is byte-identical on every turn. Small tool sets and other providers pass through untouched.
 - **Schema-aware argument minimization.** An MCP proxy checks each tool call against that tool's input schema: undeclared arguments are dropped, each field's purpose is inferred, free text is scanned for sensitive values, and a policy table (tool trust x data type x field purpose) decides keep, generalize, truncate or remove. Every change is audited with a salted hash, never the value.
 - **One scorecard for routing quality, cost and leakage.** A replay-based eval harness runs your configured pipeline and four baselines over a dataset at no API cost and reports routing accuracy, tool exposure, dollars (including cache reads), call validity, leaks before and after minimization, and whether the routing choice itself hints at how sensitive a request was.
@@ -44,10 +44,10 @@ leastctx is an open-source Python bundle that sits between an AI agent and the m
 
 ## Architecture
 
-An agent changes two settings to use leastctx:
+An agent changes two settings to use withheld:
 
-1. **Its model URL points at the gateway.** The gateway is LiteLLM's proxy with a leastctx pre-call hook. Model choice and tool-search setup happen here.
-2. **Its MCP config points at the proxy.** `leastctx wrap mcp.json` rewrites an existing config so each local tool server runs behind a minimizing proxy (`leastctx unwrap` restores it). Tool-call arguments are minimized here, before they reach the real tool.
+1. **Its model URL points at the gateway.** The gateway is LiteLLM's proxy with a withheld pre-call hook. Model choice and tool-search setup happen here.
+2. **Its MCP config points at the proxy.** `withheld wrap mcp.json` rewrites an existing config so each local tool server runs behind a minimizing proxy (`withheld unwrap` restores it). Tool-call arguments are minimized here, before they reach the real tool.
 
 The two halves are independent: you can run only the proxy, only the gateway, or both. The eval harness uses the same plug-ins as the live path.
 
@@ -82,7 +82,7 @@ flowchart LR
         card["Scorecard: md + json"]
     end
 
-    config["leastctx.yaml"]
+    config["withheld.yaml"]
 
     agent -- "chat requests" --> gw
     gw --> anthropic
@@ -97,7 +97,7 @@ flowchart LR
     dataset --> pipelines --> card
 ```
 
-| Component | Built on | What leastctx adds |
+| Component | Built on | What withheld adds |
 |---|---|---|
 | Gateway | LiteLLM proxy (pinned to `litellm[proxy]==1.113.2`) | Pre-call hook: session id, router, tool plan, tool-list rendering; generated LiteLLM config; cost events with cache breakdown |
 | Router | LiteLLM's heuristic `ComplexityRouter` (offline, no API calls) | Per-session pin, switching rule, tier-to-model mapping |
@@ -138,7 +138,7 @@ sequenceDiagram
     G->>P: same model, byte-identical tool list
 ```
 
-Session ids come from, in order: an `x-leastctx-session` header, LiteLLM's `litellm_session_id`, `metadata.session_id`, or a salted hash of the system prompt plus the first user message. Sessions are scoped per caller (LiteLLM user id or API key), live in memory, and expire after 60 minutes idle.
+Session ids come from, in order: an `x-withheld-session` header, LiteLLM's `litellm_session_id`, `metadata.session_id`, or a salted hash of the system prompt plus the first user message. Sessions are scoped per caller (LiteLLM user id or API key), live in memory, and expire after 60 minutes idle.
 
 ### Model pinning and switching
 
@@ -190,13 +190,13 @@ flowchart TD
 
 **The policy table** is a list of rows `{trust, data_type, field_purpose, action}`; `*` matches anything and the first matching row wins. If no row matches, the `unsure` default for that trust level applies (shipped: `internal: keep`, `partner: remove`, `third_party: remove`), and an unsure keep is still written to the audit trace.
 
-**Trust levels** (`internal`, `partner`, `third_party`) are set per tool in `leastctx.yaml`, keyed `server/tool` or bare `tool`. Unlisted tools are third-party.
+**Trust levels** (`internal`, `partner`, `third_party`) are set per tool in `withheld.yaml`, keyed `server/tool` or bare `tool`. Unlisted tools are third-party.
 
 **Blocked rather than invalid.** If removing a value would leave a required field missing, push an array below `minItems`, or break a `format`, `minLength` or `pattern` constraint, the minimizer does not forward a broken call. It raises `MinimizerBlocked`, and the proxy returns `blocked by policy at /field/path` as a tool error that the model can see and react to. The error names the field path, never the value.
 
 **Detectors** are built-in regular expressions with checks: email, phone (requires a phone-like cue such as `+`, separators or a keyword), credit card (Luhn), US SSN, date of birth, IP address, street address, and secrets such as API keys. Detection runs on a normalised view of the text (NFKC, format characters dropped, one round of percent-decoding) and maps spans back to the original string.
 
-**Audit trace.** Each proxied call appends one JSONL event (`mcp_proxy.tool_call`, or `mcp_proxy.blocked`) with the server, tool, trust, minimizer name, outcome, minimization time in milliseconds, and one entry per change: JSON Pointer field path, data type, action, detector and an HMAC-SHA256 of the original value under a per-install random salt. Raw values and the names of undeclared keys are never written. The trace file defaults to `~/.config/leastctx/traces/mcp-proxy-<server>.jsonl` and is created with mode `0600`.
+**Audit trace.** Each proxied call appends one JSONL event (`mcp_proxy.tool_call`, or `mcp_proxy.blocked`) with the server, tool, trust, minimizer name, outcome, minimization time in milliseconds, and one entry per change: JSON Pointer field path, data type, action, detector and an HMAC-SHA256 of the original value under a per-install random salt. Raw values and the names of undeclared keys are never written. The trace file defaults to `~/.config/withheld/traces/mcp-proxy-<server>.jsonl` and is created with mode `0600`.
 
 ## How tool selection works here, and how others do it
 
@@ -230,13 +230,13 @@ So once caching works, per-request filtering costs more than sending everything.
 | Gateway semantic tool search | AWS AgentCore Gateway (about $0.025 per 1K searches, $0.02 per 100 tools indexed per month), Composio (search free), Cloudflare MCP portals (reported 52 tools from 9.4K to 600 tokens) | Search over indexed tool descriptions | Depends on how results reach the model | Per-search fee on some services |
 | Provider-native tool search | [Anthropic tool search](https://docs.claude.com/en/docs/agents-and-tools/tool-use/tool-search-tool) (regex or BM25, or a custom search that returns `tool_reference` blocks, up to 10K tools), [OpenAI `tool_search`](https://platform.openai.com/docs/guides/tools-tool-search) (gpt-5.4 and newer, hosted or client-side) | All tools sent with `defer_loading: true`; the model calls a search tool; discovered definitions are appended inline | Cache preserved: the prefix does not change | No separate meter listed |
 | Retrieval research | [RAG-MCP](https://arxiv.org/abs/2505.03275), [MCP-Zero](https://arxiv.org/abs/2506.01056) | RAG-MCP retrieves relevant tool descriptions before the call; MCP-Zero has the model ask for the tools it needs and retrieves them server-first, then tool | Not the papers' focus; whether the cache survives depends on how retrieved tools are inserted | Retrieval cost (embeddings or similar) |
-| **leastctx** | This project | Plans once per session and delegates search to the provider | Tool list byte-identical on every turn of a session | None in the default setup |
+| **withheld** | This project | Plans once per session and delegates search to the provider | Tool list byte-identical on every turn of a session | None in the default setup |
 
 Anthropic reports that its tool search cut one setup from about 77K to 8.7K tokens of tool definitions and raised Opus 4.5 on an MCP evaluation from 79.5% to 88.1%. We have not reproduced these figures.
 
-### What leastctx does
+### What withheld does
 
-leastctx does not build its own tool selector. It decides once per session how the tool list is delivered and then leaves selection to the provider.
+withheld does not build its own tool selector. It decides once per session how the tool list is delivered and then leaves selection to the provider.
 
 | Situation | Plan mode | What the model sees |
 |---|---|---|
@@ -256,9 +256,9 @@ Details that matter for the cache:
 
 ## How minimization differs from PII redaction
 
-| | Pattern-based PII redaction | Hand-written per-tool rules | Schema-aware minimization (leastctx) |
+| | Pattern-based PII redaction | Hand-written per-tool rules | Schema-aware minimization (withheld) |
 |---|---|---|---|
-| Examples | Presidio, LangChain `PIIMiddleware`, DLP services | Per-tool field rules in some commercial MCP data layers | leastctx; the research prototype ToolMinimize (no code released) |
+| Examples | Presidio, LangChain `PIIMiddleware`, DLP services | Per-tool field rules in some commercial MCP data layers | withheld; the research prototype ToolMinimize (no code released) |
 | Question it answers | "Does this text contain PII?" | "Which fields of this tool may carry what?" | "What does this tool need, given its own definition?" |
 | Undeclared arguments | Passed through if they contain no detected pattern | Depends on the rules written | Always dropped |
 | Same email, different tools | Same treatment everywhere | Correct if someone wrote a rule for each tool | Kept in a `to` field of an internal send-email tool, removed from the `query` of a third-party search |
@@ -266,7 +266,7 @@ Details that matter for the cache:
 | Validity of the call | Not checked | Up to the rule author | Checked against the schema; a call that would become invalid is blocked, not sent |
 | Audit | Varies | Varies | Field path, data type, action, detector, salted hash; no raw values |
 
-leastctx still uses pattern detectors inside free-text fields. The difference is that the field's purpose and the tool's trust level decide what happens to a match, and anything the schema does not declare is removed regardless of content.
+withheld still uses pattern detectors inside free-text fields. The difference is that the field's purpose and the tool's trust level decide what happens to a match, and anything the schema does not declare is removed regardless of content.
 
 ### Before and after
 
@@ -321,14 +321,14 @@ The same default policy treats other tools differently (also real output):
 Requirements: Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Install from source (the project is not on PyPI yet):
 
 ```sh
-git clone https://github.com/somen4898/leastctx.git
-cd leastctx
+git clone https://github.com/somen4898/withheld.git
+cd withheld
 uv sync        # the dev group pulls in the gateway, mcp and evals extras
-uv run leastctx --help
+uv run withheld --help
 ```
 
 ```text
-usage: leastctx [-h] {eval,proxy,gateway,wrap,unwrap} ...
+usage: withheld [-h] {eval,proxy,gateway,wrap,unwrap} ...
 
 positional arguments:
   {eval,proxy,gateway,wrap,unwrap}
@@ -341,7 +341,7 @@ positional arguments:
 
 If you install the package without the dev group, the extras are `mcp` (proxy), `gateway` (LiteLLM proxy), `evals` (jsonschema) and `testing` (contract-test suites). The core depends only on pydantic and PyYAML.
 
-### 1. Write a `leastctx.yaml`
+### 1. Write a `withheld.yaml`
 
 ```yaml
 tools:
@@ -355,7 +355,7 @@ The default plug-ins are the `tiered` router, the `provider` tool selector and t
 ### 2. Wrap an MCP config
 
 ```sh
-uv run leastctx wrap mcp.json --config leastctx.yaml
+uv run withheld wrap mcp.json --config withheld.yaml
 ```
 
 Given an `mcp.json` with one local server (`search`) and one remote server (`docs`), this prints:
@@ -369,19 +369,19 @@ and rewrites the `search` entry to start the proxy instead (paths shortened):
 
 ```json
 "search": {
-  "command": "/path/to/bin/leastctx",
-  "args": ["proxy", "mcp", "/path/to/mcp.json.leastctx.json", "--server=search", "--config=/path/to/leastctx.yaml"]
+  "command": "/path/to/bin/withheld",
+  "args": ["proxy", "mcp", "/path/to/mcp.json.withheld.json", "--server=search", "--config=/path/to/withheld.yaml"]
 }
 ```
 
-The original entries are kept in the `mcp.json.leastctx.json` sidecar. `leastctx unwrap mcp.json` restores them. Entries that use `${VAR}` placeholders are skipped because the proxy cannot expand them. The command is the `leastctx` executable found on your `PATH`; pass `--command` if it is not there.
+The original entries are kept in the `mcp.json.withheld.json` sidecar. `withheld unwrap mcp.json` restores them. Entries that use `${VAR}` placeholders are skipped because the proxy cannot expand them. The command is the `withheld` executable found on your `PATH`; pass `--command` if it is not there.
 
 ### 3. Run the proxy directly
 
 Your agent normally starts the proxy through the wrapped config. To run it by hand over stdio:
 
 ```sh
-uv run leastctx proxy mcp mcp.json --server search --config leastctx.yaml --trace trace.jsonl
+uv run withheld proxy mcp mcp.json --server search --config withheld.yaml --trace trace.jsonl
 ```
 
 Errors, resources and prompts from the upstream server pass through unchanged; only tool-call arguments are minimized.
@@ -399,10 +399,10 @@ router:
 ```
 
 ```sh
-LITELLM_MASTER_KEY=<key> uv run leastctx gateway --config leastctx.yaml
+LITELLM_MASTER_KEY=<key> uv run withheld gateway --config withheld.yaml
 ```
 
-It listens on `127.0.0.1:4000` by default. Clients send the master key as their API key and can name a conversation with the `x-leastctx-session` header. Give each user or agent its own LiteLLM virtual key to keep their sessions apart. `--write-config PATH` writes the generated LiteLLM config and exits; for the tiers above it writes (first deployment shown):
+It listens on `127.0.0.1:4000` by default. Clients send the master key as their API key and can name a conversation with the `x-withheld-session` header. Give each user or agent its own LiteLLM virtual key to keep their sessions apart. `--write-config PATH` writes the generated LiteLLM config and exits; for the tiers above it writes (first deployment shown):
 
 ```yaml
 model_list:
@@ -416,25 +416,25 @@ model_list:
 # ... one entry per tier model ...
 litellm_settings:
   callbacks:
-  - leastctx.gateway.entry.hook
+  - withheld.gateway.entry.hook
   drop_params: false
   turn_off_message_logging: true
   request_correlation_in_logs: true
 ```
 
-The gateway starts LiteLLM with `LITELLM_LOCAL_MODEL_COST_MAP=True`, `LITELLM_LOCAL_BLOG_POSTS=True` and `LITELLM_TELEMETRY_DISABLED=True`, so LiteLLM uses its bundled price map and blog posts instead of fetching them, and its usage telemetry is off. If you run `litellm --config <generated file>` yourself, set the same variables. Route, tool-plan and cost events go to `--trace` (default `leastctx-trace.jsonl`).
+The gateway starts LiteLLM with `LITELLM_LOCAL_MODEL_COST_MAP=True`, `LITELLM_LOCAL_BLOG_POSTS=True` and `LITELLM_TELEMETRY_DISABLED=True`, so LiteLLM uses its bundled price map and blog posts instead of fetching them, and its usage telemetry is off. If you run `litellm --config <generated file>` yourself, set the same variables. Route, tool-plan and cost events go to `--trace` (default `withheld-trace.jsonl`).
 
 ### 5. Run the eval
 
 ```sh
-uv run leastctx eval run --config leastctx.yaml --out leastctx-eval
+uv run withheld eval run --config withheld.yaml --out withheld-eval
 ```
 
 This replays the packaged seed dataset (or `--dataset your.jsonl`), prints the scorecard, and writes `scorecard.md` and `scorecard.json` to the output folder. It makes no network calls. See [The eval scorecard](#the-eval-scorecard).
 
 ## Configuration
 
-One file, `leastctx.yaml`, configures everything. Unknown keys are rejected.
+One file, `withheld.yaml`, configures everything. Unknown keys are rejected.
 
 ```yaml
 tools:                            # key: "server/tool" or bare "tool"; lookup tries that order
@@ -507,10 +507,10 @@ Each eval record holds the request, the tools, the tools it needs, the acceptabl
 
 ### Sample output (synthetic seed set)
 
-Real output of `leastctx eval run --config leastctx.yaml --out leastctx-eval` on the packaged seed set, with the `leastctx.yaml` from the quick start plus `send_sms` and `create_calendar_event` set to internal, and the default plug-ins. **The seed set is small (24 records) and synthetic: every record and response is hand-written, and the model names (`seed-cheap`, `seed-mid`, `seed-best`) are placeholders.** With no `router.tiers` set, the eval spreads the dataset's cheap-to-best ladder over the tiers and says so on stderr: `simple=seed-cheap, medium=seed-mid, complex=seed-mid, reasoning=seed-best`. The overhead column varies from run to run.
+Real output of `withheld eval run --config withheld.yaml --out withheld-eval` on the packaged seed set, with the `withheld.yaml` from the quick start plus `send_sms` and `create_calendar_event` set to internal, and the default plug-ins. **The seed set is small (24 records) and synthetic: every record and response is hand-written, and the model names (`seed-cheap`, `seed-mid`, `seed-best`) are placeholders.** With no `router.tiers` set, the eval spreads the dataset's cheap-to-best ladder over the tiers and says so on stderr: `simple=seed-cheap, medium=seed-mid, complex=seed-mid, reasoning=seed-best`. The overhead column varies from run to run.
 
 ```text
-# leastctx eval scorecard
+# withheld eval scorecard
 
 | pipeline | routing acc | unscorable | exposed recall | reachable recall | precision | visible tool-def tokens | $ routing-only total | $/task | $ cache read | valid rate | blocked | leaks (raw→min) | leak reduction | sensitivity hint | overhead p50/p95 ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -565,7 +565,7 @@ ToolSelector.plan(tools, provider, session) -> ToolPlan(mode, always_loaded, def
 Minimizer.minimize(tool_def, args, trust) -> (args, list[Change])
 ```
 
-Select an implementation in `leastctx.yaml` by entry-point name or by dotted path (`pkg.module:Attr`). Every implementation, built-in or yours, must pass its contract suite:
+Select an implementation in `withheld.yaml` by entry-point name or by dotted path (`pkg.module:Attr`). Every implementation, built-in or yours, must pass its contract suite:
 
 | Part | The contract checks |
 |---|---|
@@ -577,7 +577,7 @@ Select an implementation in `leastctx.yaml` by entry-point name or by dotted pat
 
 ```python
 import pytest
-from leastctx.core.contracts import MinimizerContract
+from withheld.core.contracts import MinimizerContract
 
 
 class TestMyMinimizer(MinimizerContract):
@@ -615,10 +615,10 @@ Later: flagging a tool whose description changes, rules about sequences of calls
 ## Project layout
 
 ```text
-src/leastctx/
+src/withheld/
   core/        interfaces (Router, ToolSelector, Minimizer), data shapes, session store,
                salted hashing, trace sink, no-op defaults, contract-test suites
-  config/      leastctx.yaml schema and loader, plug-in registry
+  config/      withheld.yaml schema and loader, plug-in registry
   minimizer/   schema walk, field classifier, detectors, policy table, default_policy.yaml
   mcp_proxy/   FastMCP proxy, minimizing middleware, wrap/unwrap, JSONL trace
   gateway/     LiteLLM hook, generated LiteLLM config, session ids, provider families
@@ -626,7 +626,7 @@ src/leastctx/
   tools/       provider tool selector, tool-list rendering, experimental BM25 fallback
   evals/       records, replay, scorers, baselines, scorecard, seed dataset (data/seed.jsonl)
   adapters/    framework adapters (planned)
-  cli/         the leastctx command, one module per subcommand
+  cli/         the withheld command, one module per subcommand
 tests/         one folder per area; no network
 ```
 
@@ -657,13 +657,13 @@ Apache-2.0, see [LICENSE](LICENSE).
 
 ## Acknowledgements
 
-leastctx is mostly glue around other people's work, and builds on:
+withheld is mostly glue around other people's work, and builds on:
 
 - [LiteLLM](https://github.com/BerriAI/litellm): the gateway, the complexity router and cost reporting with cache breakdown.
 - [FastMCP](https://github.com/PrefectHQ/fastmcp) and the [Model Context Protocol](https://modelcontextprotocol.io): the MCP proxy.
 - Anthropic's and OpenAI's tool search, which do the actual tool selection.
 - [Presidio](https://github.com/data-privacy-stack/presidio), the reference open-source PII detector.
-- ToolMinimize ([arXiv 2608.24957](https://arxiv.org/abs/2608.24957)), which proposed schema-aware necessity analysis for tool-call arguments; leastctx is an independent open-source take on that idea.
+- ToolMinimize ([arXiv 2608.24957](https://arxiv.org/abs/2608.24957)), which proposed schema-aware necessity analysis for tool-call arguments; withheld is an independent open-source take on that idea.
 - [RAG-MCP](https://arxiv.org/abs/2505.03275) and [MCP-Zero](https://arxiv.org/abs/2506.01056) on tool retrieval for large MCP tool sets.
 - Router evaluation work, including RouterBench, LLMRouterBench, RouterArena, "The Routing Plateau" ([arXiv 2606.07587](https://arxiv.org/abs/2606.07587)) and [arXiv 2608.14641](https://arxiv.org/abs/2608.14641), which motivate the content-blind baselines.
 - [arXiv 2610.09981](https://arxiv.org/abs/2610.09981), which shows that routing metadata can leak a request's sensitivity label and motivates the sensitivity-hint column.

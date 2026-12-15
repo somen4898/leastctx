@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
-from leastctx.config import (
-    LeastctxConfig,
+from withheld.config import (
     PluginsConfig,
+    WithheldConfig,
     load_minimizer,
     load_router,
     load_tool_selector,
 )
-from leastctx.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
-from leastctx.core.interfaces import Minimizer, Router, ToolSelector
+from withheld.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
+from withheld.core.interfaces import Minimizer, Router, ToolSelector
 
 DEFAULTS = PluginsConfig()
-CONFIG = LeastctxConfig.model_validate(
+CONFIG = WithheldConfig.model_validate(
     {"router": {"tiers": {"simple": "model-small", "reasoning": "model-large"}}}
 )
 
@@ -44,7 +44,7 @@ class TestDefaultToolSelector(ToolSelectorContract):
 class TestDefaultMinimizer(MinimizerContract):
     @pytest.fixture(autouse=True)
     def _salt_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LEASTCTX_CONFIG_DIR", str(tmp_path))
+        monkeypatch.setenv("WITHHELD_CONFIG_DIR", str(tmp_path))
 
     @pytest.fixture
     def minimizer(self) -> Minimizer:

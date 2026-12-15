@@ -3,7 +3,7 @@ import stat
 import time
 from pathlib import Path
 
-from leastctx.core import (
+from withheld.core import (
     SENSITIVE_DATA_TYPES,
     ChatRequest,
     InMemorySessionStore,

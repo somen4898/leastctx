@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from leastctx.minimizer.fields import FIELD_PURPOSES, classify_field
+from withheld.minimizer.fields import FIELD_PURPOSES, classify_field
 
 
 @pytest.mark.parametrize(

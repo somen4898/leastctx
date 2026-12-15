@@ -1,6 +1,6 @@
 import pytest
 
-from leastctx.cli import main
+from withheld.cli import main
 
 
 def test_requires_subcommand() -> None:

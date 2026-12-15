@@ -1,6 +1,6 @@
 from typing import Any
 
-from leastctx.gateway.session_id import SESSION_HEADER, session_id_for
+from withheld.gateway.session_id import SESSION_HEADER, session_id_for
 
 SALT = b"x" * 32
 
@@ -14,7 +14,7 @@ def _body(user: str, *more: str) -> dict[str, Any]:
 
 def test_header_wins() -> None:
     body = {"litellm_session_id": "body-id", "metadata": {"session_id": "meta-id"}}
-    assert session_id_for(body, {"X-Leastctx-Session": "hdr"}, SALT) == "hdr"
+    assert session_id_for(body, {"X-Withheld-Session": "hdr"}, SALT) == "hdr"
     assert session_id_for(body, {SESSION_HEADER: "hdr2"}, SALT) == "hdr2"
 
 

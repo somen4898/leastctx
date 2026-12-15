@@ -4,16 +4,16 @@ from typing import Any
 
 import pytest
 
-from leastctx.config.schema import LeastctxConfig
-from leastctx.core import ChatRequest, Router, Session
-from leastctx.core.contracts import RouterContract
-from leastctx.evals.baselines import (
+from withheld.config.schema import WithheldConfig
+from withheld.core import ChatRequest, Router, Session
+from withheld.core.contracts import RouterContract
+from withheld.evals.baselines import (
     FixedRouter,
     SeededRandomRouter,
     build_baselines,
     model_ladder,
 )
-from leastctx.evals.records import EvalRecord
+from withheld.evals.records import EvalRecord
 
 
 class TestFixedRouter(RouterContract):
@@ -80,14 +80,14 @@ def test_fixed_router_choice() -> None:
 
 
 def test_model_ladder_from_tiers() -> None:
-    config = LeastctxConfig.model_validate(
+    config = WithheldConfig.model_validate(
         {"router": {"tiers": {"reasoning": "b", "simple": "a", "medium": "a"}}}
     )
     assert model_ladder(config, []) == ["a", "b"]
 
 
 def test_model_ladder_orders_all_tiers() -> None:
-    config = LeastctxConfig.model_validate(
+    config = WithheldConfig.model_validate(
         {"router": {"tiers": {"reasoning": "d", "complex": "c", "medium": "b", "simple": "a"}}}
     )
     assert model_ladder(config, []) == ["a", "b", "c", "d"]
@@ -95,11 +95,11 @@ def test_model_ladder_orders_all_tiers() -> None:
 
 def test_model_ladder_by_cost_when_no_tiers() -> None:
     records = [_record({"best": 0.02, "cheap": 0.001}), _record({"best": 0.04, "cheap": 0.003})]
-    assert model_ladder(LeastctxConfig(), records) == ["cheap", "best"]
+    assert model_ladder(WithheldConfig(), records) == ["cheap", "best"]
 
 
 def test_model_ladder_cost_ties_break_by_name() -> None:
-    assert model_ladder(LeastctxConfig(), [_record({"b": 0.1, "a": 0.1})]) == ["a", "b"]
+    assert model_ladder(WithheldConfig(), [_record({"b": 0.1, "a": 0.1})]) == ["a", "b"]
 
 
 def test_build_baselines_names() -> None:
@@ -123,10 +123,10 @@ def test_build_baselines_rejects_empty_ladder() -> None:
 def test_model_ladder_excludes_record_missing_a_model() -> None:
     covering = _record({"a": 0.01, "b": 0.02, "c": 0.03})
     partial = _record({"a": 9.0, "b": 0.0})
-    assert model_ladder(LeastctxConfig(), [covering, partial]) == ["a", "b", "c"]
+    assert model_ladder(WithheldConfig(), [covering, partial]) == ["a", "b", "c"]
 
 
 def test_model_ladder_without_covering_record_raises() -> None:
     records = [_record({"a": 0.1, "b": 0.2}), _record({"b": 0.1, "c": 0.2})]
     with pytest.raises(ValueError, match="no record has responses for every model"):
-        model_ladder(LeastctxConfig(), records)
+        model_ladder(WithheldConfig(), records)

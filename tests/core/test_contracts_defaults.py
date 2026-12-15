@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from leastctx.core import (
+from withheld.core import (
     Change,
     IdentityMinimizer,
     Minimizer,
@@ -17,7 +17,7 @@ from leastctx.core import (
     ToolSelector,
     Trust,
 )
-from leastctx.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
+from withheld.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
 
 
 class TestPassthroughRouter(RouterContract):

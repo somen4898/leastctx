@@ -11,10 +11,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 import socket
 import pytest
-from leastctx.core import (
+from withheld.core import (
     Change, ChatRequest, MinimizerBlocked, ModelChoice, Session, ToolPlan, value_hash,
 )
-from leastctx.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
+from withheld.core.contracts import MinimizerContract, RouterContract, ToolSelectorContract
 """
 
 CASES = {
